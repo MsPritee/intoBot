@@ -1,0 +1,4 @@
+images/*
+!images/.gitkeep
+.env
+__pycache__/
