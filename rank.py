@@ -44,5 +44,15 @@ def rank(items, weights=None):
         rep = max(c["items"], key=lambda i: (len(i["summary"]), -i["score"]))
         ranked.append(dict(title=rep["title"], url=rep["url"], summary=rep["summary"], source=rep["source"],
                            sources=sorted(sources), fingerprint=fingerprint(rep["title"]),
+                           text=" ".join(i["title"] for i in c["items"]) + " " + rep["summary"],
                            score=10 * len(sources) + engagement + bonus))
     return sorted(ranked, key=lambda r: r["score"], reverse=True)
+
+
+def matches(text, include=None, exclude=None):
+    """Whole-word keyword filter used for per-account topics."""
+    t = text.lower()
+    hit = lambda k: re.search(r"(?<![a-z0-9])" + re.escape(k.lower()) + r"(?![a-z0-9])", t)
+    if any(hit(k) for k in (exclude or [])):
+        return False
+    return not include or any(hit(k) for k in include)

@@ -1,0 +1,9 @@
+{
+  "name": "igbot-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Frame-by-frame HTML -> MP4 renderer (Puppeteer + FFmpeg)",
+  "dependencies": {
+    "puppeteer": "^25.0.0"
+  }
+}
