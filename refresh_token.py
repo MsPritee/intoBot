@@ -15,6 +15,8 @@ for key, acc in config.load_accounts(only_enabled=True).items():
     if name in seen:
         continue
     seen.add(name)
+    if config.secret(name).startswith("EAA"):
+        print(f"[{key}] Facebook-login token: no refresh needed/possible here, skipped"); continue
     try:
         r = requests.get("https://graph.instagram.com/refresh_access_token", timeout=30,
                          params={"grant_type": "ig_refresh_token", "access_token": config.secret(name)})

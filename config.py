@@ -18,15 +18,14 @@ def secret(name, default=""):
     if not name:
         return default
     v = os.environ.get(name)
-    if v:
-        return v
-    blob = os.environ.get("SECRETS_JSON")
-    if blob:
-        try:
-            return json.loads(blob).get(name) or default
-        except ValueError:
-            pass
-    return default
+    if not v:
+        blob = os.environ.get("SECRETS_JSON")
+        if blob:
+            try:
+                v = json.loads(blob).get(name)
+            except ValueError:
+                v = None
+    return v.strip().strip("\"'").strip() if v else default       # pasted newlines / spaces / quotes break tokens
 
 GEMINI_API_KEY = secret("GEMINI_API_KEY")
 GH_REPO = os.environ.get("GITHUB_REPOSITORY", "")
@@ -36,6 +35,11 @@ TG_TOKEN = secret("TELEGRAM_BOT_TOKEN")
 TG_CHAT = secret("TELEGRAM_CHAT_ID")
 APPROVAL_MODE = os.environ.get("APPROVAL_MODE", "true").lower() == "true"
 IG_BASE = "https://graph.instagram.com/v21.0"
+FB_BASE = "https://graph.facebook.com/v21.0"
+
+def ig_base(token):
+    """Instagram-Login tokens (IGAA...) use graph.instagram.com; Facebook-Login tokens (EAA...) use graph.facebook.com."""
+    return FB_BASE if (token or "").startswith("EAA") else IG_BASE
 MEDIA_BASE_URL = os.environ.get("MEDIA_BASE_URL", "")
 
 def load_accounts(only_enabled=False):
