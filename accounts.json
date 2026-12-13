@@ -1,0 +1,40 @@
+{
+  "accounts": {
+    "tech": {
+      "enabled": true,
+      "name": "Tech News",
+      "handle": "@chalkandduster_kbb",
+      "niche": "general tech news, gadgets and apps",
+      "language": "simple English",
+      "ig_user_id_secret": "IG_USER_ID",
+      "ig_token_secret": "IG_ACCESS_TOKEN",
+      "post_hour_utc": 3,
+      "default_category": "general",
+      "approval": true,
+      "reel_approval": true,
+      "include": [],
+      "exclude": []
+    },
+    "ai": {
+      "enabled": false,
+      "name": "AI Daily",
+      "handle": "@youraihandle",
+      "niche": "AI tools, chatbots, models and AI company news",
+      "language": "Hinglish (Hindi written in English letters, very easy words)",
+      "ig_user_id_secret": "IG_USER_ID_AI",
+      "ig_token_secret": "IG_TOKEN_AI",
+      "post_hour_utc": 3,
+      "default_category": "ai",
+      "categories": ["ai", "security", "business", "apps", "general"],
+      "approval": true,
+      "reel_approval": true,
+      "include": ["AI", "OpenAI", "Gemini", "Claude", "ChatGPT", "LLM", "chatbot", "machine learning", "Nvidia"],
+      "exclude": [],
+      "feeds": {
+        "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "The Verge": "https://www.theverge.com/rss/index.xml",
+        "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index"
+      }
+    }
+  }
+}

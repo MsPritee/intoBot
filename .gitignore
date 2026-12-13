@@ -2,3 +2,8 @@ images/*
 !images/.gitkeep
 .env
 __pycache__/
+videos/
+video/node_modules/
+images/previews/
+
+venv

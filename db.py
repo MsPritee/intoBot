@@ -1,4 +1,4 @@
-"""Phase 2: SQLite history, duplicate checks, and performance tracking."""
+"""Phase 2: SQLite history (per account), duplicate checks, run log and performance tracking."""
 import sqlite3, time
 from difflib import SequenceMatcher
 from config import DB_PATH
@@ -10,13 +10,23 @@ def conn():
     c.execute("""CREATE TABLE IF NOT EXISTS posts(
         id INTEGER PRIMARY KEY, title TEXT, url TEXT, fingerprint TEXT, posted_at TEXT,
         status TEXT DEFAULT 'posted', ig_media_id TEXT,
-        reach INTEGER, likes INTEGER, comments INTEGER, saves INTEGER, shares INTEGER, metrics_at TEXT)""")
+        reach INTEGER, likes INTEGER, comments INTEGER, saves INTEGER, shares INTEGER, metrics_at TEXT,
+        account TEXT DEFAULT '', category TEXT DEFAULT '', kind TEXT DEFAULT 'post')""")
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(posts)")}
+    if "account" not in cols:                       # upgrade a single-account database
+        c.execute("ALTER TABLE posts ADD COLUMN account TEXT DEFAULT ''")
+    if "category" not in cols:
+        c.execute("ALTER TABLE posts ADD COLUMN category TEXT DEFAULT ''")
+    if "kind" not in cols:
+        c.execute("ALTER TABLE posts ADD COLUMN kind TEXT DEFAULT 'post'")
+    c.execute("CREATE TABLE IF NOT EXISTS runs(account TEXT, day TEXT, PRIMARY KEY(account, day))")
+    c.commit()
     return c
 
-def is_duplicate(title, url, fp, days=90, title_threshold=0.72, kw_threshold=0.5):
-    c = conn()
-    rows = c.execute("SELECT title,url,fingerprint FROM posts WHERE posted_at >= date('now', ?)",
-                     (f"-{days} day",)).fetchall()
+def is_duplicate(account, title, url, fp, days=90, title_threshold=0.72, kw_threshold=0.5):
+    rows = conn().execute("""SELECT title,url,fingerprint FROM posts
+        WHERE posted_at >= date('now', ?) AND (account=? OR account='' OR account IS NULL)""",
+                          (f"-{days} day", account)).fetchall()
     fpset = set(fp.split())
     for r in rows:
         if url and r["url"] == url:
@@ -28,10 +38,10 @@ def is_duplicate(title, url, fp, days=90, title_threshold=0.72, kw_threshold=0.5
             return True
     return False
 
-def add(title, url, fp, status="posted", media_id=None):
+def add(account, title, url, fp, status="posted", media_id=None, category="", kind="post"):
     c = conn()
-    cur = c.execute("INSERT INTO posts(title,url,fingerprint,posted_at,status,ig_media_id) "
-                    "VALUES(?,?,?,date('now'),?,?)", (title, url, fp, status, media_id))
+    cur = c.execute("INSERT INTO posts(account,title,url,fingerprint,posted_at,status,ig_media_id,category,kind) "
+                    "VALUES(?,?,?,?,date('now'),?,?,?,?)", (account, title, url, fp, status, media_id, category, kind))
     c.commit()
     return cur.lastrowid
 
@@ -40,13 +50,28 @@ def mark_posted(row_id, media_id):
     c.execute("UPDATE posts SET status='posted', ig_media_id=?, posted_at=date('now') WHERE id=?", (media_id, row_id))
     c.commit()
 
+def reject(row_id):
+    """Keep the row (so the topic is never picked again) but mark it as not posted."""
+    c = conn(); c.execute("UPDATE posts SET status='rejected' WHERE id=?", (row_id,)); c.commit()
+
 def delete(row_id):
     c = conn(); c.execute("DELETE FROM posts WHERE id=?", (row_id,)); c.commit()
 
-def needs_metrics(hours=24):
+def has_run_today(account):
+    return conn().execute("SELECT 1 FROM runs WHERE account=? AND day=date('now')", (account,)).fetchone() is not None
+
+def mark_run(account):
+    c = conn(); c.execute("INSERT OR IGNORE INTO runs VALUES(?, date('now'))", (account,)); c.commit()
+
+def summary(account):
     c = conn()
-    return c.execute("""SELECT id, ig_media_id FROM posts WHERE status='posted' AND ig_media_id IS NOT NULL
-        AND metrics_at IS NULL AND posted_at <= date('now', ?)""", (f"-{max(1, hours // 24)} day",)).fetchall()
+    n = c.execute("SELECT COUNT(*) n FROM posts WHERE status='posted' AND account=?", (account,)).fetchone()["n"]
+    last = c.execute("SELECT MAX(posted_at) d FROM posts WHERE status='posted' AND account=?", (account,)).fetchone()["d"]
+    return n, last
+
+def needs_metrics():
+    return conn().execute("""SELECT id, ig_media_id, account FROM posts WHERE status='posted' AND ig_media_id IS NOT NULL
+        AND metrics_at IS NULL AND posted_at <= date('now', '-1 day')""").fetchall()
 
 def save_metrics(row_id, m):
     c = conn()
@@ -55,10 +80,9 @@ def save_metrics(row_id, m):
                m.get("shares", 0), time.strftime("%Y-%m-%d"), row_id))
     c.commit()
 
-def keyword_weights(max_bonus=5.0):
-    """Keywords from posts with above-average reach get a score bonus in ranking."""
-    c = conn()
-    rows = c.execute("SELECT fingerprint, reach FROM posts WHERE reach IS NOT NULL").fetchall()
+def keyword_weights(account, max_bonus=5.0):
+    """Keywords from this account's above-average-reach posts get a ranking bonus."""
+    rows = conn().execute("SELECT fingerprint, reach FROM posts WHERE reach IS NOT NULL AND account=?", (account,)).fetchall()
     if len(rows) < 5:
         return {}
     avg = sum(r["reach"] for r in rows) / len(rows)
@@ -66,5 +90,10 @@ def keyword_weights(max_bonus=5.0):
     for r in rows:
         for k in (r["fingerprint"] or "").split():
             acc.setdefault(k, []).append(r["reach"])
-    return {k: max_bonus * min(1, (sum(v) / len(v) - avg) / avg) for k, v in acc.items()
-            if sum(v) / len(v) > avg}
+    return {k: max_bonus * min(1, (sum(v) / len(v) - avg) / max(avg, 1)) for k, v in acc.items() if sum(v) / len(v) > avg}
+
+def next_series_no(account, category):
+    """#N shown on the image: how many posts this account already has in this category, plus one."""
+    n = conn().execute("SELECT COUNT(*) n FROM posts WHERE account=? AND category=? AND status!='rejected'",
+                       (account, category)).fetchone()["n"]
+    return n + 1

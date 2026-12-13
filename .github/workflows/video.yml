@@ -1,0 +1,52 @@
+name: Reel
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        default: dry-run
+        options: [dry-run, make, approve, discard, next]
+      account:
+        type: string
+        default: auto
+        description: "account key, 'all', or 'auto' (the only pending one)"
+permissions:
+  contents: write
+concurrency: ig-bot            # same group as 'Daily post': they never write the repo at the same time
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SECRETS_JSON: ${{ toJSON(secrets) }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL }}
+      ACTION: ${{ github.event.inputs.action }}
+      ACCOUNT: ${{ github.event.inputs.account || 'auto' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      # rendering needs Node + Puppeteer + FFmpeg; approve/discard only talk to Instagram/GitHub
+      - uses: actions/setup-node@v4
+        if: env.ACTION == 'make' || env.ACTION == 'dry-run' || env.ACTION == 'next'
+        with: { node-version: "20" }
+      - uses: actions/cache@v4
+        if: env.ACTION == 'make' || env.ACTION == 'dry-run' || env.ACTION == 'next'
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ hashFiles('video/package.json') }}
+      - name: Install FFmpeg, fonts, Puppeteer
+        if: env.ACTION == 'make' || env.ACTION == 'dry-run' || env.ACTION == 'next'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji
+          npm install --prefix video --no-audit --no-fund
+      - run: python main.py "reel-$ACTION" "$ACCOUNT"
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "ig-bot"; git config user.email "ig-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "update bot state" && git pull --rebase && git push)
