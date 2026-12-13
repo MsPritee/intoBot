@@ -1,6 +1,6 @@
 """Phases 5 & 6: host the image on GitHub, then publish to Instagram (per-account credentials)."""
 import base64, time, requests
-from config import GH_REPO, GH_TOKEN, GH_BRANCH, IG_BASE
+from config import GH_REPO, GH_TOKEN, GH_BRANCH, ig_base
 
 def upload_to_github(path):
     api = f"https://api.github.com/repos/{GH_REPO}/contents/images/{path.name}"
@@ -18,7 +18,7 @@ def _check(r):
 def create_container(uid, token, image_url, caption, retries=4):
     for attempt in range(retries):
         try:
-            return _check(requests.post(f"{IG_BASE}/{uid}/media", timeout=60, data={
+            return _check(requests.post(f"{ig_base(token)}/{uid}/media", timeout=60, data={
                 "image_url": image_url, "caption": caption, "access_token": token}))["id"]
         except RuntimeError:
             if attempt == retries - 1:
@@ -28,7 +28,7 @@ def create_container(uid, token, image_url, caption, retries=4):
 def wait_ready(token, container_id, timeout=90, interval=5):
     end = time.time() + timeout
     while time.time() < end:
-        j = _check(requests.get(f"{IG_BASE}/{container_id}", timeout=30,
+        j = _check(requests.get(f"{ig_base(token)}/{container_id}", timeout=30,
                                 params={"fields": "status_code,status", "access_token": token}))
         s = j["status_code"]
         print(f"[ig] container status: {s}")
@@ -42,13 +42,13 @@ def publish(uid, token, image_url, caption):
         raise RuntimeError("Missing Instagram user id / token secret for this account")
     cid = create_container(uid, token, image_url, caption)
     wait_ready(token, cid)
-    media_id = _check(requests.post(f"{IG_BASE}/{uid}/media_publish", timeout=60,
+    media_id = _check(requests.post(f"{ig_base(token)}/{uid}/media_publish", timeout=60,
                                     data={"creation_id": cid, "access_token": token}))["id"]
     print(f"[ig] published media {media_id}")
     return media_id
 
 def insights(token, media_id):
-    data = _check(requests.get(f"{IG_BASE}/{media_id}/insights", timeout=30, params={
+    data = _check(requests.get(f"{ig_base(token)}/{media_id}/insights", timeout=30, params={
         "metric": "reach,likes,comments,saved,shares", "access_token": token}))
     return {m["name"]: m["values"][0]["value"] for m in data["data"]}
 
@@ -62,14 +62,14 @@ def publish_reel(uid, token, video_url, caption, cover_url=None, retries=4):
         data["cover_url"] = cover_url
     for attempt in range(retries):
         try:
-            cid = _check(requests.post(f"{IG_BASE}/{uid}/media", data=data, timeout=60))["id"]
+            cid = _check(requests.post(f"{ig_base(token)}/{uid}/media", data=data, timeout=60))["id"]
             break
         except RuntimeError:
             if attempt == retries - 1:
                 raise
             time.sleep(15)
     wait_ready(token, cid, timeout=480, interval=10)       # video processing takes longer than images
-    media_id = _check(requests.post(f"{IG_BASE}/{uid}/media_publish", timeout=60,
+    media_id = _check(requests.post(f"{ig_base(token)}/{uid}/media_publish", timeout=60,
                                     data={"creation_id": cid, "access_token": token}))["id"]
     print(f"[ig] published reel {media_id}")
     return media_id
