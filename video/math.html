@@ -1,0 +1,195 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>math</title>
+<style>
+:root{--c1:#040b2b;--c2:#123a9a;--yel:#ffd23f;--cya:#2de2e6;--pink:#ff4d8d;--grn:#3ddc84}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
+body{font-family:"CustomFont","Poppins","Inter","Noto Sans","DejaVu Sans","Liberation Sans",Arial,sans-serif;font-weight:800;color:#fff}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:radial-gradient(circle at 50% 34%,var(--c2) 0%,#0a1f66 36%,var(--c1) 72%,#010412 100%)}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 2px,transparent 2px),linear-gradient(90deg,rgba(255,255,255,.05) 2px,transparent 2px);background-size:90px 90px;-webkit-mask-image:radial-gradient(circle at 50% 40%,#000,transparent 72%)}
+.orb{position:absolute;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,#4f8cff 0,transparent 62%);opacity:.18;animation:drift 9s ease-in-out infinite alternate}
+.o1{right:-380px;top:-300px}.o2{left:-440px;bottom:-200px;animation-delay:-4s}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(-50px,80px) scale(1.12)}}
+.wm{position:absolute;left:50%;top:700px;width:560px;height:560px;margin-left:-280px;border-radius:50%;border:12px solid rgba(255,255,255,.045);display:flex;align-items:center;justify-content:center;font-size:230px;color:rgba(255,255,255,.045)}
+.handle{position:absolute;top:92px;left:70px;font-size:28px;color:rgba(255,255,255,.6);letter-spacing:1px;z-index:6}
+.badge{position:absolute;top:92px;right:70px;font-size:26px;color:rgba(255,255,255,.6);letter-spacing:3px;z-index:6}
+.dots{position:absolute;top:172px;left:0;right:0;display:flex;gap:14px;justify-content:center;z-index:6}
+.dots i{width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.2);animation:dot .3s both;animation-delay:calc(var(--t)*1s)}
+@keyframes dot{from{background:rgba(255,255,255,.2);transform:scale(1)}to{background:var(--yel);transform:scale(1.25)}}
+
+.scene{position:absolute;inset:0;z-index:3;animation:sc calc(var(--d)*1s) linear both;animation-delay:calc(var(--t)*1s)}
+@keyframes sc{0%{opacity:0}4%{opacity:1}96%{opacity:1}100%{opacity:0}}
+.scene.last{animation-name:scl}
+@keyframes scl{0%{opacity:0}4%,100%{opacity:1}}
+.abs{position:absolute;left:0;right:0;text-align:center}
+.pill{display:inline-block;padding:14px 34px;border-radius:40px;border:3px solid rgba(255,255,255,.28);background:rgba(255,255,255,.07);font-size:30px;letter-spacing:3px;color:#d3e2ff}
+.pop{animation:pop .55s cubic-bezier(.2,.9,.25,1.2) both;animation-delay:calc(var(--t)*1s)}
+@keyframes pop{from{opacity:0;transform:translateY(40px) scale(.85)}to{opacity:1;transform:none}}
+.life{animation:life calc(var(--d)*1s) linear both;animation-delay:calc(var(--t)*1s)}
+@keyframes life{0%{opacity:0;transform:scale(.8)}6%{opacity:1;transform:none}88%{opacity:1}100%{opacity:0}}
+
+.eq{line-height:1;letter-spacing:-2px;text-shadow:0 0 40px rgba(120,180,255,.8)}
+.eq .x{color:rgba(255,255,255,.45);margin:0 .18em;font-size:.76em}
+.eq.hot .n{color:var(--yel);text-shadow:0 0 40px rgba(255,210,63,.8)}
+.chips{display:flex;gap:26px;justify-content:center;align-items:center}
+.chip{font-size:56px;padding:8px 38px;border-radius:30px;background:var(--yel);color:#2a1f00;box-shadow:0 0 30px rgba(255,210,63,.6)}
+.chip.c{background:var(--cya);color:#00323a;box-shadow:0 0 30px rgba(45,226,230,.6)}
+.chip.big{font-size:120px;padding:10px 60px;border-radius:50px}
+.link{width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.18);font-size:40px;display:flex;align-items:center;justify-content:center}
+.demo{display:flex;gap:90px;justify-content:center}
+.demo .col{display:flex;flex-direction:column;align-items:center;gap:18px}
+.demo .num{font-size:120px;line-height:1}
+.boxes{position:absolute;left:70px;right:70px;display:flex;gap:40px}
+.box{flex:1;height:260px;border-radius:36px;position:relative;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.07);border:5px solid}
+.box.l{border-color:var(--yel);box-shadow:0 0 40px rgba(255,210,63,.3)}
+.box.r{border-color:var(--cya);box-shadow:0 0 40px rgba(45,226,230,.3)}
+.box .lab{position:absolute;top:-24px;left:50%;transform:translateX(-50%);padding:2px 22px;border-radius:20px;font-size:25px;letter-spacing:2px;background:#071448;white-space:nowrap}
+.box.l .lab{color:var(--yel)}.box.r .lab{color:var(--cya)}
+.box .v,.box .q{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:150px}
+.box.l .v{color:var(--yel)}.box.r .v{color:var(--cya)}.box .v.bad{color:var(--pink)}
+.box .q{color:rgba(255,255,255,.2);font-size:130px}
+.seat{position:absolute;width:150px;height:170px;border-radius:22px;border:5px dashed var(--pink);display:flex;align-items:center;justify-content:center;font-size:90px;color:var(--pink)}
+.fly{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:110px;color:var(--pink);padding-right:90px;animation:fly 1s ease-in-out both;animation-delay:calc(var(--t)*1s);text-shadow:0 0 30px var(--pink)}
+@keyframes fly{0%{opacity:0;transform:translate(0,0) scale(1)}12%{opacity:1}100%{opacity:0;transform:translate(-470px,-30px) scale(.8)}}
+.tag{display:inline-block;padding:8px 28px;border-radius:22px;font-size:30px;letter-spacing:1px}
+.tag.bad{background:rgba(255,77,141,.18);border:3px solid var(--pink);color:#ff9bc0}
+.tag.ok{background:rgba(61,220,132,.16);border:3px solid var(--grn);color:#8bf0b6}
+.tag.pink{background:var(--pink);color:#fff;font-size:34px;padding:10px 34px}
+.calc{font-size:62px}.calc .y{color:var(--yel)}.calc .c{color:var(--cya)}
+.ans{display:inline-block;font-size:112px;background:linear-gradient(90deg,var(--yel),var(--cya));-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(120,220,255,.7))}
+.spark{position:absolute;font-size:46px;color:var(--yel);animation:spark 1.2s ease-out both;animation-delay:calc(var(--t)*1s)}
+@keyframes spark{0%{opacity:0;transform:scale(.2) rotate(0)}30%{opacity:1}100%{opacity:0;transform:scale(1.3) rotate(80deg)}}
+.row{position:absolute;left:80px;right:80px;display:flex;align-items:center;gap:30px;padding:26px 34px;border-radius:34px;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.2);text-align:left}
+.row .n{flex:none;width:84px;height:84px;border-radius:50%;background:var(--yel);color:#2a1f00;font-size:46px;display:flex;align-items:center;justify-content:center}
+.row:nth-of-type(even) .n{background:var(--cya);color:#00323a}
+.row .t{font-size:46px;line-height:1.2}.row .t b{color:var(--yel)}.row .t i{font-style:normal;color:var(--cya)}
+.ring{display:inline-flex;width:210px;height:210px;border-radius:50%;border:12px solid var(--cya);align-items:center;justify-content:center;font-size:130px;color:var(--cya);box-shadow:0 0 50px rgba(45,226,230,.5)}
+.bigpill{display:inline-block;padding:22px 56px;border-radius:70px;background:var(--yel);color:#2a1f00;font-size:56px;animation:pulse 1.1s ease-in-out infinite alternate}
+.hpill{display:inline-block;padding:14px 44px;border-radius:60px;border:4px solid var(--cya);color:var(--cya);font-size:46px}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
+
+.capbox{position:absolute;left:60px;right:60px;top:1290px;height:200px;z-index:7}
+.cap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;animation:cap calc(var(--d)*1s) linear both;animation-delay:calc(var(--t)*1s)}
+@keyframes cap{0%{opacity:0;transform:translateY(14px)}8%{opacity:1;transform:none}92%{opacity:1}100%{opacity:0}}
+.ct{max-width:960px;text-align:center;font-size:56px;line-height:1.22;padding:16px 30px;border-radius:30px;background:rgba(2,6,23,.58)}
+.ct .w{display:inline-block;margin:0 .12em;animation:word calc(var(--d)*1s) linear both;animation-delay:calc(var(--t)*1s)}
+@keyframes word{0%{color:rgba(255,255,255,.42);transform:scale(1)}12%{color:var(--yel);transform:scale(1.1)}88%{color:var(--yel);transform:scale(1.1)}100%{color:#fff;transform:scale(1)}}
+</style></head>
+<body><div id="stage"></div>
+<script>
+const D = window.DATA;
+if (!D) { document.body.innerHTML = '<p style="font:40px sans-serif;color:#fff;padding:80px">Rendered by: python main.py dry-run &lt;channel&gt; (type with engine math)</p>'; throw new Error("no DATA"); }
+const st = document.getElementById("stage");
+st.style.setProperty("--c1", D.c1); st.style.setProperty("--c2", D.c2);
+if (D.font) document.head.insertAdjacentHTML("beforeend", `<style>@font-face{font-family:"CustomFont";src:url("${D.font}")}</style>`);
+window.DURATION = D.duration;
+const f = n => (+n).toFixed(3), esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pill = txt => `<div class="abs" style="top:215px"><span class="pill">${esc(txt)}</span></div>`;
+const eq = (a, b, top, size, t, cls = "") => `<div class="abs pop eq ${cls}" data-qa style="top:${top}px;font-size:${size}px;--t:${f(t)}"><span class="n">${a}</span><span class="x">×</span><span class="n">${b}</span></div>`;
+const life = (t0, t1) => `--t:${f(t0)};--d:${f(Math.max(0.8, t1 - t0 + 0.2))}`;
+
+function hookScene(S) {
+  const P = S.plan, t = S.start;
+  return pill(S.pill) + eq(P.a, P.b, 330, 220, t + 0.15, "hot")
+    + `<div class="abs pop" data-qa style="top:640px;font-size:150px;color:var(--cya);--t:${f(t + 0.9)}">= ?</div>`
+    + `<div class="abs pop" style="top:900px;--t:${f(t + 1.4)}"><span class="chip big" data-qa>3 SEC</span></div>`;
+}
+function ruleScene(S) {
+  const c = S.cues, P = S.plan;
+  return pill(S.pill)
+    + `<div class="abs pop" style="top:330px;--t:${f(c.range)}"><span class="chip big" data-qa>11 – 19</span></div>`
+    + `<div class="abs pop" style="top:540px;--t:${f(c.diffs)}" data-qa><div class="demo"><div class="col"><div class="num">${P.a}</div><span class="chip">+${P.da}</span></div><div class="col"><div class="num">${P.b}</div><span class="chip c">+${P.db}</span></div></div></div>`
+    + `<div class="boxes pop" data-qa style="top:830px;--t:${f(c.boxes)}"><div class="box l"><div class="lab">LEFT BOX</div><div class="q">?</div></div><div class="box r"><div class="lab">RIGHT BOX</div><div class="q">?</div><div class="seat pop" style="--t:${f(c.seat)}">1</div></div></div>`
+    + `<div class="abs pop" style="top:1130px;--t:${f(c.seat + 0.2)}"><span class="tag pink" data-qa>1 ZERO = 1 SEAT</span></div>`;
+}
+function exampleScene(S) {
+  const c = S.cues, P = S.plan, t0 = c.intro, carry = P.has_carry, tb = t0 + 0.4;
+  let h = pill(S.pill) + eq(P.a, P.b, 290, 170, t0);
+  h += `<div class="abs pop chips" style="top:500px;--t:${f(c.diffs)}" data-qa><span class="chip">+${P.da}</span><span class="link">×</span><span class="chip c">+${P.db}</span></div>`;
+  const qL = `<div class="q life" style="${life(tb, c.left)}">?</div>`, qR = `<div class="q life" style="${life(tb, c.right)}">?</div>`;
+  const vL = carry ? `<div class="v life" style="${life(c.left, c.carry)}">${P.left}</div><div class="v pop" style="--t:${f(c.carry)}">${P.left_final}</div>`
+                   : `<div class="v pop" style="--t:${f(c.left)}">${P.left}</div>`;
+  const vR = carry ? `<div class="v bad life" style="${life(c.right, c.carry)}">${P.right}</div><div class="v pop" style="--t:${f(c.carry)}">${P.right_final}</div><div class="fly" style="--t:${f(c.carry)}">${P.carry}</div>`
+                   : `<div class="v pop" style="--t:${f(c.right)}">${P.right}</div>`;
+  h += `<div class="boxes pop" data-qa style="top:650px;--t:${f(tb)}"><div class="box l"><div class="lab">LEFT BOX</div>${qL}${vL}</div><div class="box r"><div class="lab">RIGHT BOX · 1 SEAT</div>${qR}${vR}</div></div>`;
+  if (carry) h += `<div class="abs life" style="top:925px;${life(c.two_digit, c.fixed)}"><span class="tag bad" data-qa>2 DIGITS ✗</span></div>`
+                + `<div class="abs pop" style="top:925px;--t:${f(c.fixed)}"><span class="tag ok" data-qa>1 DIGIT ✓</span></div>`;
+  h += `<div class="abs calc pop" data-qa style="top:995px;--t:${f(c.left_calc)}"><span class="y">${P.a}</span> + <span class="y">${P.db}</span> = <span class="y">${P.left}</span></div>`;
+  h += `<div class="abs calc pop" data-qa style="top:1068px;--t:${f(c.right_calc)}"><span class="c">${P.da}</span> × <span class="c">${P.db}</span> = <span class="c">${P.right}</span></div>`;
+  h += `<div class="abs pop" style="top:1140px;--t:${f(c.answer)}"><span class="ans" data-qa>= ${P.answer}</span></div>`;
+  [[300, 1150], [760, 1180], [880, 1120]].forEach(([x, y], i) => h += `<span class="spark" style="left:${x}px;top:${y}px;--t:${f(c.answer + i * 0.12)}">✦</span>`);
+  return h;
+}
+function recapScene(S) {
+  const c = S.cues, rows = [["s1", "<b>10 se</b> kitna upar? <i>Difference</i> dekho"], ["s2", "<b>LEFT</b> = number + doosre ka <i>difference</i>"],
+    ["s3", "<b>RIGHT</b> = <i>difference × difference</i>"], ["s4", "RIGHT mein <b>sirf 1 digit</b>, baaki LEFT mein"]];
+  return pill(S.pill) + rows.map(([k, txt], i) => `<div class="row pop" data-qa style="top:${340 + i * 215}px;--t:${f(c[k])}"><div class="n">${i + 1}</div><div class="t">${txt}</div></div>`).join("");
+}
+function ctaScene(S) {
+  const c = S.cues, P = S.plan;
+  return pill(S.pill) + eq(P.a, P.b, 330, 200, c.ask, "hot")
+    + `<div class="abs pop" data-qa style="top:570px;font-size:130px;color:var(--cya);--t:${f(c.ask + 0.5)}">= ?</div>`
+    + [3, 2, 1].map((n, i) => `<div class="abs life" style="top:760px;${life(c.ask + 0.9 + i, c.ask + 1.9 + i)}"><span class="ring">${n}</span></div>`).join("")
+    + `<div class="abs pop" style="top:1010px;--t:${f(c.comment)}"><span class="bigpill" data-qa>COMMENT YOUR ANSWER</span></div>`
+    + `<div class="abs pop" style="top:1130px;--t:${f(c.comment + 0.5)}"><span class="hpill" data-qa>${esc(D.handle)}</span></div>`;
+}
+const BUILD = {hook: hookScene, rule: ruleScene, slow: exampleScene, fast: exampleScene, twist: exampleScene, first: exampleScene, recap: recapScene, cta: ctaScene};
+
+// ---- karaoke captions: chunks of up to 5 words, the word being spoken lights up
+function captions() {
+  const chunks = [];
+  for (const sc of D.scenes) for (const b of sc.beats) {
+    let cur = [];
+    b.tokens.forEach((tk, i) => {
+      cur.push(tk);
+      const last = i === b.tokens.length - 1, end = /[.?!]$/.test(tk.t) || (/[,:]$/.test(tk.t) && cur.length >= 3);
+      if (last || end || cur.length >= 5) { chunks.push(cur); cur = []; }
+    });
+  }
+  return chunks.map((ch, i) => {
+    const t0 = ch[0].s_t - 0.08, nxt = chunks[i + 1], t1 = Math.min(ch[ch.length - 1].e_t + 0.3, nxt ? nxt[0].s_t - 0.1 : 1e9);
+    const words = ch.map(w => `<span class="w" style="--t:${f(w.s_t)};--d:${f(Math.max(0.22, w.e_t - w.s_t))}">${esc(w.t)}</span>`).join(" ");
+    return `<div class="cap" style="--t:${f(t0)};--d:${f(Math.max(0.5, t1 - t0))}"><div class="ct" data-qa>${words}</div></div>`;
+  }).join("");
+}
+
+const initials = (D.name || "M").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+let html = `<div class="grid"></div><div class="orb o1"></div><div class="orb o2"></div><div class="wm">${esc(initials)}</div>
+  <div class="handle">${esc(D.handle)}</div><div class="badge">${esc(D.label)}</div>
+  <div class="dots">${D.scenes.map(s => `<i style="--t:${f(s.start)}"></i>`).join("")}</div>`;
+D.scenes.forEach((S, i) => {
+  const last = i === D.scenes.length - 1;
+  html += `<div class="scene${last ? " last" : ""}" style="--t:${f(S.start)};--d:${f(S.end - S.start)}">${BUILD[S.kind](S)}</div>`;
+});
+html += `<div class="capbox">${captions()}</div>`;
+st.insertAdjacentHTML("beforeend", html);
+
+// ---- layout self-check (used by render.js before encoding): everything visible must stay inside Instagram's safe area
+function textRect(el) {
+  if (/\bboxes\b/.test(el.className)) return el.getBoundingClientRect();
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let l = 1e9, t = 1e9, rt = -1e9, b = -1e9, n;
+  while ((n = w.nextNode())) {
+    if (!n.textContent.trim()) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    const q = rg.getBoundingClientRect();
+    if (q.width) { l = Math.min(l, q.left); t = Math.min(t, q.top); rt = Math.max(rt, q.right); b = Math.max(b, q.bottom); }
+  }
+  return l === 1e9 ? el.getBoundingClientRect() : { left: l, top: t, right: rt, bottom: b };
+}
+window.checkLayout = () => {
+  const out = [];
+  document.querySelectorAll("[data-qa]").forEach(el => {
+    let o = 1, p = el;
+    while (p && p !== document.body) { o *= parseFloat(getComputedStyle(p).opacity); p = p.parentElement; }
+    if (o < 0.7) return;
+    let r = textRect(el);                                              // measure the text itself, not full-width wrappers
+    const name = (el.className || el.tagName).toString().slice(0, 24);
+    if (r.left < 30 || r.right > 1050) out.push(`${name} leaves the screen sideways (${Math.round(r.left)}-${Math.round(r.right)})`);
+    if (r.top < 200 || r.bottom > 1500) out.push(`${name} outside the safe zone (${Math.round(r.top)}-${Math.round(r.bottom)})`);
+  });
+  return out;
+};
+window.seek = t => document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000; });
+window.READY = true;
+</script></body></html>

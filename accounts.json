@@ -1,40 +1,189 @@
 {
+  "timezone": "Asia/Kolkata",
   "accounts": {
     "tech": {
       "enabled": true,
       "name": "Tech News",
-      "handle": "@chalkandduster_kbb",
+      "handle": "@yourtechhandle",
       "niche": "general tech news, gadgets and apps",
       "language": "simple English",
+      "voice": "friendly, simple, no hype",
       "ig_user_id_secret": "IG_USER_ID",
       "ig_token_secret": "IG_ACCESS_TOKEN",
-      "post_hour_utc": 3,
-      "default_category": "general",
-      "approval": true,
-      "reel_approval": true,
-      "include": [],
-      "exclude": []
+      "review": true,
+      "autopost_after_min": 0,
+      "types": {
+        "news": {
+          "label": "Tech News",
+          "engine": "news",
+          "formats": [
+            "image",
+            "carousel",
+            "reel"
+          ],
+          "exclude": []
+        },
+        "tips": {
+          "label": "Phone Tips",
+          "engine": "evergreen",
+          "topics_file": "",
+          "category": "howto",
+          "badge": "TECH TIPS",
+          "formats": [
+            "image",
+            "carousel",
+            "reel"
+          ]
+        }
+      },
+      "schedule": [
+        {
+          "at": "09:00",
+          "type": "news",
+          "format": "image"
+        },
+        {
+          "at": "19:00",
+          "type": "tips",
+          "format": "carousel",
+          "days": [
+            "mon",
+            "wed",
+            "fri"
+          ]
+        }
+      ]
     },
-    "ai": {
+    "code": {
       "enabled": false,
-      "name": "AI Daily",
-      "handle": "@youraihandle",
-      "niche": "AI tools, chatbots, models and AI company news",
+      "name": "Code Daily",
+      "handle": "@yourcodehandle",
+      "niche": "SQL and Python tips for beginners",
       "language": "Hinglish (Hindi written in English letters, very easy words)",
-      "ig_user_id_secret": "IG_USER_ID_AI",
-      "ig_token_secret": "IG_TOKEN_AI",
-      "post_hour_utc": 3,
-      "default_category": "ai",
-      "categories": ["ai", "security", "business", "apps", "general"],
-      "approval": true,
-      "reel_approval": true,
-      "include": ["AI", "OpenAI", "Gemini", "Claude", "ChatGPT", "LLM", "chatbot", "machine learning", "Nvidia"],
-      "exclude": [],
-      "feeds": {
-        "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/",
-        "The Verge": "https://www.theverge.com/rss/index.xml",
-        "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index"
-      }
+      "voice": "friendly teacher, short sentences",
+      "ig_user_id_secret": "IG_USER_ID_CODE",
+      "ig_token_secret": "IG_TOKEN_CODE",
+      "review": true,
+      "autopost_after_min": 0,
+      "types": {
+        "sql": {
+          "label": "SQL Tip",
+          "engine": "evergreen",
+          "topics_file": "topics/sql.txt",
+          "code_lang": "sql",
+          "category": "sql",
+          "badge": "SQL TIP",
+          "formats": [
+            "image",
+            "carousel",
+            "reel"
+          ],
+          "music_mood": "lofi"
+        },
+        "python": {
+          "label": "Python Trick",
+          "engine": "evergreen",
+          "topics_file": "topics/python.txt",
+          "code_lang": "python",
+          "category": "python",
+          "badge": "PYTHON TRICK",
+          "formats": [
+            "image",
+            "carousel",
+            "reel"
+          ],
+          "music_mood": "lofi"
+        },
+        "news": {
+          "label": "Coding News",
+          "engine": "news",
+          "include": [
+            "python",
+            "sql",
+            "javascript",
+            "github",
+            "developer",
+            "programming",
+            "open source",
+            "ai coding"
+          ],
+          "formats": [
+            "image",
+            "carousel"
+          ]
+        }
+      },
+      "schedule": [
+        {
+          "at": "09:00",
+          "type": "sql",
+          "format": "reel",
+          "days": [
+            "mon",
+            "wed",
+            "fri"
+          ]
+        },
+        {
+          "at": "09:00",
+          "type": "python",
+          "format": "carousel",
+          "days": [
+            "tue",
+            "thu",
+            "sat"
+          ]
+        },
+        {
+          "at": "19:30",
+          "type": "news",
+          "format": "image"
+        }
+      ]
+    },
+    "math": {
+      "enabled": false,
+      "name": "Math Magic",
+      "handle": "@yourmathhandle",
+      "niche": "mental maths tricks for school students",
+      "language": "Hinglish (Hindi written in English letters, very easy words)",
+      "voice": "friendly maths teacher, short sentences",
+      "ig_user_id_secret": "IG_USER_ID_MATH",
+      "ig_token_secret": "IG_TOKEN_MATH",
+      "review": true,
+      "autopost_after_min": 0,
+      "video": {
+        "voice": "Puck",
+        "tts": "gemini",
+        "examples": 3,
+        "sfx": true,
+        "style": "Friendly, energetic Indian maths teacher speaking natural Hinglish at a clear, medium pace; a little excited when revealing an answer",
+        "fps": 30
+      },
+      "types": {
+        "trick": {
+          "label": "Maths Trick",
+          "engine": "math",
+          "category": "math",
+          "badge": "MATH TRICK",
+          "formats": [
+            "reel"
+          ],
+          "music_mood": "lofi"
+        }
+      },
+      "schedule": [
+        {
+          "at": "19:00",
+          "type": "trick",
+          "format": "reel",
+          "days": [
+            "mon",
+            "wed",
+            "fri"
+          ]
+        }
+      ]
     }
   }
 }

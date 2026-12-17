@@ -32,14 +32,24 @@ const FPS = Number(data.fps) || 30, W = 1080, H = 1920;
     const frames = Math.round(duration * FPS);
     console.log(`rendering ${frames} frames (${duration.toFixed(1)}s @ ${FPS}fps)`);
 
+    if (data.qa_out) {                                   // layout self-check at the times python asked for
+      const problems = [];
+      for (const t of data.qa_times || []) {
+        const r = await page.evaluate((tt) => { window.seek(tt); return window.checkLayout ? window.checkLayout() : []; }, t);
+        r.forEach((m) => problems.push(`${m} @${t.toFixed(1)}s`));
+      }
+      fs.writeFileSync(data.qa_out, JSON.stringify(problems));
+      console.log(`layout check: ${problems.length} problem(s)`);
+    }
     const music = data.music && fs.existsSync(data.music) ? data.music : null;
     const args = ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-"];
-    if (music) args.push("-stream_loop", "-1", "-i", music);
+    if (data.no_audio) args.push("-an");                 // audio is mixed separately and muxed in afterwards
+    else if (music) args.push("-stream_loop", "-1", "-i", music);
     else args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");      // Instagram likes an audio track
-    args.push("-t", duration.toFixed(2),
-      "-af", `afade=t=in:d=0.5,afade=t=out:st=${(duration - 1.5).toFixed(2)}:d=1.5`,
-      "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k",
-      "-c:v", "libx264", "-preset", "medium", "-crf", "24", "-maxrate", "4M", "-bufsize", "8M",
+    args.push("-t", duration.toFixed(2));
+    if (!data.no_audio) args.push("-af", `afade=t=in:d=0.5,afade=t=out:st=${(duration - 1.5).toFixed(2)}:d=1.5`,
+      "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k");
+    args.push("-c:v", "libx264", "-preset", "medium", "-crf", "24", "-maxrate", "4M", "-bufsize", "8M",
       "-pix_fmt", "yuv420p", "-r", String(FPS), "-movflags", "+faststart", outPath);
 
     const ff = spawn("ffmpeg", args, { stdio: ["pipe", "inherit", "inherit"] });

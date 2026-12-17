@@ -12,6 +12,18 @@ REG = [ROOT / "assets" / "font-regular.ttf", "/usr/share/fonts/truetype/dejavu/D
        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "C:/Windows/Fonts/arial.ttf",
        "/System/Library/Fonts/Helvetica.ttc"]
 
+MONO = [ROOT / "assets" / "font-mono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "C:/Windows/Fonts/consola.ttf",
+        "/System/Library/Fonts/Menlo.ttc"]
+
+def mono(size):
+    for p in MONO:
+        try:
+            return ImageFont.truetype(str(p), size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
+
 def font(bold, size):
     for p in (BOLD if bold else REG):
         try:
@@ -75,6 +87,10 @@ def draw_icon(d, name, cx, cy, s, fill, width=None):
         d.ellipse(R(-.22, -.40, .22, .04), outline=fill, width=w)
         d.line([P(-.10, .10), P(.10, .10)], fill=fill, width=w); d.line([P(-.07, .20), P(.07, .20)], fill=fill, width=w)
         d.line([P(-.12, .04), P(-.10, .10)], fill=fill, width=w); d.line([P(.12, .04), P(.10, .10)], fill=fill, width=w)
+    elif name == "code":
+        d.line([P(-.14, -.24), P(-.38, 0), P(-.14, .24)], fill=fill, width=w, joint="curve")
+        d.line([P(.14, -.24), P(.38, 0), P(.14, .24)], fill=fill, width=w, joint="curve")
+        d.line([P(.07, -.30), P(-.07, .30)], fill=fill, width=w)
     else:  # spark
         pts = [P(0, -.42), P(.09, -.09), P(.42, 0), P(.09, .09), P(0, .42), P(-.09, .09), P(-.42, 0), P(-.09, -.09), P(0, -.42)]
         d.line(pts, fill=fill, width=w, joint="curve")
@@ -180,7 +196,8 @@ def corner(img, ctx, color=(150, 156, 175), y=78):
 
 def footer(img, ctx, light=False):
     d = ImageDraw.Draw(img)
-    d.text((PAD, H - 212), f"Source: {ctx.source}", font=font(False, 28), fill=(110, 114, 130) if light else (150, 156, 175))
+    if getattr(ctx, "source", ""):
+        d.text((PAD, H - 212), f"Source: {ctx.source}", font=font(False, 28), fill=(110, 114, 130) if light else (150, 156, 175))
     box = [PAD, H - 165, W - PAD, H - 80]
     if light:
         d.rounded_rectangle(box, radius=26, fill=(20, 22, 31))

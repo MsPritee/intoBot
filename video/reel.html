@@ -48,13 +48,24 @@ body{font-family:"CustomFont","Inter","Noto Sans","DejaVu Sans","Liberation Sans
 .card{display:flex;align-items:center;gap:30px;padding:32px 38px;margin-bottom:26px;border-radius:38px;background:rgba(255,255,255,.09);border:2px solid rgba(255,255,255,.2)}
 .card .n{flex:none;width:92px;height:92px;border-radius:50%;background:var(--ac);color:var(--c1);font-size:48px;display:flex;align-items:center;justify-content:center}
 .card .t{font-size:50px;line-height:1.18}
+.win{background:#0d1117;border-radius:30px;border:2px solid rgba(255,255,255,.16);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.win .tb{display:flex;align-items:center;gap:14px;padding:22px 28px;border-bottom:2px solid rgba(255,255,255,.08)}
+.win .tb i{width:22px;height:22px;border-radius:50%;display:block}
+.win .tb span{margin-left:auto;font-size:26px;color:#7a809a;font-weight:600}
+.code{padding:26px 28px;font-family:"DejaVu Sans Mono","JetBrains Mono",Consolas,Menlo,monospace;font-weight:600;white-space:pre}
+.code .ln{display:block;line-height:1.55}
+.code em{font-style:normal;color:#464c64;display:inline-block;width:2.2ch}
+.kw,.op{color:#ff79c6}.str{color:#50fa7b}.num{color:#ffb86c}.com{color:#6272a4}.fn{color:#8be9fd}.id{color:#f8f8f2}
+.out{margin-top:22px;padding:20px 28px;border-radius:24px;background:#080b14;border:2px solid rgba(255,255,255,.14);font-family:"DejaVu Sans Mono",Consolas,monospace;font-size:30px;color:#c8cddc;white-space:pre;font-weight:600}
+.out b{display:block;font-family:inherit;font-size:22px;color:var(--ac);letter-spacing:3px;margin-bottom:8px}
+.note{margin-top:26px;font-size:38px;color:var(--ac)}
 .outro{font-size:78px;line-height:1.12;margin-bottom:56px}
 .pill{display:inline-block;padding:22px 52px;border-radius:70px;background:var(--ac);color:var(--c1);font-size:58px;animation:pulse 1.1s ease-in-out infinite alternate}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
 </style></head>
 <body><div id="stage"></div>
 <script>
-const SAMPLE = {c1:"#080b1f",c2:"#2a0f55",accent:"#00e5ff",icon:"chip",label:"AI UPDATE",series_no:12,layout:"focus",
+const SAMPLE = {code_lines:null,c1:"#080b1f",c2:"#2a0f55",accent:"#00e5ff",icon:"chip",label:"AI UPDATE",series_no:12,layout:"focus",
   name:"AI Daily",handle:"@youraihandle",source:"The Verge",hook:"New AI Model Beats Rivals On 3 Tests",
   points:["The company released a smarter model for reasoning","It scored higher on three popular benchmark tests","Paid users get it first, free users later"],
   outro:"Follow for daily AI updates"};
@@ -66,6 +77,7 @@ const ICONS = {
  chart:'<rect x="22" y="48" width="14" height="30" rx="2"/><rect x="43" y="28" width="14" height="50" rx="2"/><rect x="64" y="38" width="14" height="40" rx="2"/><path d="M14 86H86"/>',
  app:'<rect x="22" y="22" width="24" height="24" rx="5"/><rect x="54" y="22" width="24" height="24" rx="5"/><rect x="22" y="54" width="24" height="24" rx="5"/><rect x="54" y="54" width="24" height="24" rx="5"/>',
  bulb:'<circle cx="50" cy="40" r="22"/><path d="M40 68h20M43 78h14M40 58l-2-6M60 58l2-6"/>',
+ code:'<path d="M38 30 L16 50 L38 70"/><path d="M62 30 L84 50 L62 70"/><path d="M56 22 L44 78"/>',
  spark:'<path d="M50 8 L58 42 L92 50 L58 58 L50 92 L42 58 L8 50 L42 42 Z"/>'};
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function hl(text){                       // accent up to 3 key words: numbers, ALL-CAPS, Capitalised
@@ -80,43 +92,57 @@ const st = document.getElementById("stage");
 st.style.setProperty("--c1", D.c1); st.style.setProperty("--c2", D.c2); st.style.setProperty("--ac", D.accent);
 if (D.font) document.head.insertAdjacentHTML("beforeend", `<style>@font-face{font-family:"CustomFont";src:url("${D.font}")}</style>`);
 
-const n = D.points.length, stack = D.layout === "stack";
-const T_HOOK = 3.6, T_PT = stack ? 3.0 : 3.2, T_OUT = 3.2, T_OS = T_HOOK + n*T_PT;
-window.DURATION = T_OS + T_OUT;
-const segs = [[0,T_HOOK], ...D.points.map((_,i)=>[T_HOOK+i*T_PT,T_PT]), [T_OS,T_OUT]];
+const scenes = []; let tt = 0;
+const add = (kind, d, extra) => { const s = Object.assign({kind, s:tt, d}, extra||{}); scenes.push(s); tt += d; return s; };
+const pts = D.points, hasCode = D.layout === "code" && D.code_lines && D.code_lines.length;
+add("hook", 3.4);
+if (hasCode) { add("code", 1.0 + D.code_lines.length*0.42 + 3.4); add("stack", Math.min(3, pts.length)*2.6, {items: pts.slice(0,3), kicker:"HOW IT WORKS"}); }
+else if (D.layout === "stack") add("stack", pts.length*3.0, {items: pts, kicker:"KEY POINTS"});
+else pts.forEach((p,i) => add("point", 3.2, {text:p, i}));
+add("outro", 3.2, {last:true});
+window.DURATION = tt;
+const T_OS = scenes[scenes.length-1].s;
 const sv = (s,d) => `style="--s:${s};--dur:${d}"`;
+const src = D.source ? `Source: ${esc(D.source)}` : "";
+const tok = ln => ln.map(([t,c]) => `<span class="${c}">${esc(t)}</span>`).join("");
 
 let html = (D.bg ? `<div class="bgimg" style="background-image:url('${D.bg}');--s:0;--dur:${window.DURATION}"></div>` : "") +
   `<div class="grid"></div><div class="orb o1"></div><div class="orb o2"></div>
-   <div class="hud"><div class="prog">${segs.map(([s,d])=>`<div class="seg"><i ${sv(s,d)}></i></div>`).join("")}</div>
+   <div class="hud"><div class="prog">${scenes.map(c=>`<div class="seg"><i ${sv(c.s,c.d)}></i></div>`).join("")}</div>
    <div class="row"><div class="badge">${esc(D.label)}${D.series_no?"  #"+D.series_no:""}</div>
    <div class="who">${D.logo?`<img src="${D.logo}">`:esc((D.name||"").toUpperCase())}</div></div></div>`;
 
-// scene 1: hook
-html += `<div class="scene" ${sv(0,T_HOOK)}><div class="body center">
-  <div ${sv(0,T_HOOK)}>${icon("")}</div>
-  <div class="hook ${D.hook.split(/\s+/).length>6?"long":""} pop hl" style="--s:.5">${hl(D.hook)}</div>
-  <div class="src pop" style="--s:1.3">Source: ${esc(D.source)}</div></div></div>`;
-
-// points
-if (stack) {
-  html += `<div class="scene" ${sv(T_HOOK,n*T_PT)}><div class="body">
-    <div class="kicker pop" style="--s:${T_HOOK}">KEY POINTS</div>
-    ${D.points.map((p,i)=>`<div class="card pop" style="--s:${T_HOOK+i*T_PT+.2}"><div class="n">${i+1}</div><div class="t">${esc(p)}</div></div>`).join("")}
-  </div></div>`;
-} else {
-  html += D.points.map((p,i)=>{ const s = T_HOOK+i*T_PT; return `<div class="scene" ${sv(s,T_PT)}><div class="body">
-    <div class="num pop" style="--s:${s}">${String(i+1).padStart(2,"0")}</div>
-    <div class="pt pop hl" style="--s:${s};--k:2">${hl(p)}</div><div class="bar" style="--s:${s}"></div></div></div>`; }).join("");
+for (const c of scenes) {
+  const cls = c.last ? "scene last" : "scene";
+  if (c.kind === "hook") {
+    html += `<div class="${cls}" ${sv(c.s,c.d)}><div class="body center"><div ${sv(c.s,c.d)}>${icon("")}</div>
+      <div class="hook ${D.hook.split(/\s+/).length>6?"long":""} pop hl" style="--s:.5">${hl(D.hook)}</div>
+      ${src?`<div class="src pop" style="--s:1.3">${src}</div>`:""}</div></div>`;
+  } else if (c.kind === "point") {
+    html += `<div class="${cls}" ${sv(c.s,c.d)}><div class="body">
+      <div class="num pop" style="--s:${c.s}">${String(c.i+1).padStart(2,"0")}</div>
+      <div class="pt pop hl" style="--s:${c.s};--k:2">${hl(c.text)}</div><div class="bar" style="--s:${c.s}"></div></div></div>`;
+  } else if (c.kind === "stack") {
+    const step = c.d / c.items.length;
+    html += `<div class="${cls}" ${sv(c.s,c.d)}><div class="body"><div class="kicker pop" style="--s:${c.s}">${c.kicker}</div>
+      ${c.items.map((p,i)=>`<div class="card pop" style="--s:${c.s+i*step+.2}"><div class="n">${i+1}</div><div class="t">${esc(p)}</div></div>`).join("")}</div></div>`;
+  } else if (c.kind === "code") {
+    const L = Math.max(...D.code_lines.map(l=>l.reduce((a,x)=>a+x[0].length,0)), 1);
+    const fs = Math.max(24, Math.min(44, Math.floor(790/((L+3)*0.602))));
+    const file = D.code_lang === "sql" ? "query.sql" : "snippet.py";
+    const after = c.s + 0.5 + D.code_lines.length*0.42;
+    html += `<div class="${cls}" ${sv(c.s,c.d)}><div class="body">
+      <div class="win pop" style="--s:${c.s}"><div class="tb"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><span>${file}</span></div>
+      <div class="code" style="font-size:${fs}px">${D.code_lines.map((l,i)=>`<span class="ln pop" style="--s:${c.s+0.5+i*0.42}"><em>${i+1}</em>${tok(l)}</span>`).join("")}</div></div>
+      ${D.output?`<div class="out pop" style="--s:${after+.2}"><b>OUTPUT</b>${esc(D.output)}</div>`:""}
+      ${D.note?`<div class="note pop" style="--s:${after+.6}">→ ${esc(D.note)}</div>`:""}</div></div>`;
+  } else {
+    html += `<div class="${cls}" ${sv(c.s,c.d)}><div class="body center"><div ${sv(c.s,c.d)}>${icon("sm")}</div>
+      <div class="outro pop hl" style="--s:${c.s+.3}">${hl(D.outro)}</div>
+      <div class="pop" style="--s:${c.s+.7}"><span class="pill">${esc(D.handle)}</span></div>
+      ${src?`<div class="src pop" style="--s:${c.s+1.1}">${src}</div>`:""}</div></div>`;
+  }
 }
-
-// outro
-html += `<div class="scene last" ${sv(T_OS,T_OUT)}><div class="body center">
-  <div ${sv(T_OS,T_OUT)}>${icon("sm")}</div>
-  <div class="outro pop hl" style="--s:${T_OS+.3}">${hl(D.outro)}</div>
-  <div class="pop" style="--s:${T_OS+.7}"><span class="pill">${esc(D.handle)}</span></div>
-  <div class="src pop" style="--s:${T_OS+1.1}">Source: ${esc(D.source)}</div></div></div>`;
-
 st.insertAdjacentHTML("beforeend", html);
 window.seek = t => document.getAnimations().forEach(a => { a.pause(); a.currentTime = t*1000; });
 window.READY = true;
