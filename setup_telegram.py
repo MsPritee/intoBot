@@ -11,8 +11,11 @@ base = f"https://api.telegram.org/bot{token}"
 r = requests.post(f"{base}/setWebhook", json={"url": sys.argv[1].rstrip("/") + "/webhook", "secret_token": wh_secret,
                                               "allowed_updates": ["message", "callback_query"]})
 print("setWebhook:", r.json())
-cmds = [("status", "Accounts, pending posts, last post"), ("post", "Make a post now: /post [account|all]"),
-        ("approve", "Publish pending post: /approve [account]"), ("discard", "Drop pending post: /discard [account]"),
-        ("next", "Reject topic, make another: /next [account]"), ("templates", "Preview all post styles: /templates [account]"), ("reel", "Make a reel: /reel [account|all]"), ("reeldry", "Test render, nothing saved: /reeldry [account]"), ("rapprove", "Upload reviewed reel: /rapprove [account]"), ("rdiscard", "Drop pending reel"), ("rnext", "Reject topic, new reel"), ("insights", "Collect likes/reach"), ("help", "Show commands")]
+cmds = [("post", "Studio: choose channel, type, format, style, music"), ("now", "Make the default post now: /now [channel]"),
+        ("topic", "Your own topic: /topic channel type format text"), ("reel", "Make a reel: /reel [channel]"),
+        ("reeldry", "Test render, nothing saved"), ("approve", "Publish the pending post"), ("discard", "Drop the pending post"),
+        ("next", "Reject topic, make another"), ("posted", "Mark a manual-audio reel as posted"), ("status", "Channels, pending, schedule"),
+        ("report", "Which posts perform best"), ("health", "Check Instagram tokens"), ("templates", "Preview all post styles"),
+        ("voicetest", "Hear the maths-video voices"), ("insights", "Collect likes/reach"), ("help", "Show commands")]
 r = requests.post(f"{base}/setMyCommands", json={"commands": [{"command": c, "description": d} for c, d in cmds]})
 print("setMyCommands:", r.json())

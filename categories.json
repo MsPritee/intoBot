@@ -3,52 +3,336 @@
   "categories": {
     "security": {
       "video": "stack",
-      "label": "SECURITY ALERT", "template": "split", "icon": "shield", "weight": 2,
-      "colors": {"bg1": "#12070a", "bg2": "#3a0d16", "accent": "#ff4d5e"},
-      "keywords": ["hack", "hacked", "hackers", "breach", "vulnerability", "malware", "ransomware", "phishing", "scam", "exploit", "cyberattack", "data leak", "zero-day", "spyware", "privacy", "security flaw"],
-      "sample": {"title": "Millions Of Accounts Exposed In Data Breach", "bullets": ["A popular service leaked user emails and passwords", "Hackers may already be selling the stolen data", "Change your password and turn on two-step login"]}
+      "label": "SECURITY ALERT",
+      "template": "split",
+      "icon": "shield",
+      "weight": 2,
+      "colors": {
+        "bg1": "#12070a",
+        "bg2": "#3a0d16",
+        "accent": "#ff4d5e"
+      },
+      "keywords": [
+        "hack",
+        "hacked",
+        "hackers",
+        "breach",
+        "vulnerability",
+        "malware",
+        "ransomware",
+        "phishing",
+        "scam",
+        "exploit",
+        "cyberattack",
+        "data leak",
+        "zero-day",
+        "spyware",
+        "privacy",
+        "security flaw"
+      ],
+      "sample": {
+        "title": "Millions Of Accounts Exposed In Data Breach",
+        "bullets": [
+          "A popular service leaked user emails and passwords",
+          "Hackers may already be selling the stolen data",
+          "Change your password and turn on two-step login"
+        ]
+      }
     },
     "ai": {
       "video": "focus",
-      "label": "AI UPDATE", "template": "headline", "icon": "chip",
-      "colors": {"bg1": "#080b1f", "bg2": "#2a0f55", "accent": "#00e5ff"},
-      "keywords": ["ai", "openai", "gemini", "claude", "anthropic", "chatgpt", "llm", "chatbot", "nvidia", "machine learning", "copilot", "deepseek", "generative", "gpt", "ai model"],
-      "sample": {"title": "New AI Model Beats Rivals On 3 Tests", "bullets": ["The company released a smarter model for reasoning tasks", "It scored higher on three popular benchmark tests", "Paid users get it first, free users later"]}
+      "label": "AI UPDATE",
+      "template": "headline",
+      "icon": "chip",
+      "colors": {
+        "bg1": "#080b1f",
+        "bg2": "#2a0f55",
+        "accent": "#00e5ff"
+      },
+      "keywords": [
+        "ai",
+        "openai",
+        "gemini",
+        "claude",
+        "anthropic",
+        "chatgpt",
+        "llm",
+        "chatbot",
+        "nvidia",
+        "machine learning",
+        "copilot",
+        "deepseek",
+        "generative",
+        "gpt",
+        "ai model"
+      ],
+      "sample": {
+        "title": "New AI Model Beats Rivals On 3 Tests",
+        "bullets": [
+          "The company released a smarter model for reasoning tasks",
+          "It scored higher on three popular benchmark tests",
+          "Paid users get it first, free users later"
+        ]
+      }
     },
     "gadgets": {
       "video": "focus",
-      "label": "GADGET NEWS", "template": "center", "icon": "phone",
-      "colors": {"bg1": "#07161a", "bg2": "#0b4a4f", "accent": "#ffc400"},
-      "keywords": ["iphone", "android", "samsung", "galaxy", "pixel", "smartphone", "phone", "laptop", "macbook", "headphones", "earbuds", "smartwatch", "oneplus", "xiaomi", "realme", "vivo", "oppo", "tablet", "camera", "ipad", "launch", "launched"],
-      "sample": {"title": "New Flagship Phone Launches With 7000mAh Battery", "bullets": ["Bigger battery that lasts two full days", "Faster charging and a brighter display", "Price starts around Rs 60,000 in India"]}
+      "label": "GADGET NEWS",
+      "template": "center",
+      "icon": "phone",
+      "colors": {
+        "bg1": "#07161a",
+        "bg2": "#0b4a4f",
+        "accent": "#ffc400"
+      },
+      "keywords": [
+        "iphone",
+        "android",
+        "samsung",
+        "galaxy",
+        "pixel",
+        "smartphone",
+        "phone",
+        "laptop",
+        "macbook",
+        "headphones",
+        "earbuds",
+        "smartwatch",
+        "oneplus",
+        "xiaomi",
+        "realme",
+        "vivo",
+        "oppo",
+        "tablet",
+        "camera",
+        "ipad",
+        "launch",
+        "launched"
+      ],
+      "sample": {
+        "title": "New Flagship Phone Launches With 7000mAh Battery",
+        "bullets": [
+          "Bigger battery that lasts two full days",
+          "Faster charging and a brighter display",
+          "Price starts around Rs 60,000 in India"
+        ]
+      }
     },
     "business": {
       "video": "stack",
-      "label": "TECH BUSINESS", "template": "card", "icon": "chart",
-      "colors": {"bg1": "#08101f", "bg2": "#12306b", "accent": "#ffb938"},
-      "keywords": ["acquires", "acquisition", "funding", "raises", "valuation", "ipo", "layoffs", "startup", "billion", "revenue", "earnings", "lawsuit", "antitrust", "regulator", "stock", "profit", "investors", "deal"],
-      "sample": {"title": "Startup Raises $500 Million At Huge Valuation", "bullets": ["Investors are betting big on the new technology", "The company is now worth over $5 billion", "It plans to hire more engineers this year"]}
+      "label": "TECH BUSINESS",
+      "template": "card",
+      "icon": "chart",
+      "colors": {
+        "bg1": "#08101f",
+        "bg2": "#12306b",
+        "accent": "#ffb938"
+      },
+      "keywords": [
+        "acquires",
+        "acquisition",
+        "funding",
+        "raises",
+        "valuation",
+        "ipo",
+        "layoffs",
+        "startup",
+        "billion",
+        "revenue",
+        "earnings",
+        "lawsuit",
+        "antitrust",
+        "regulator",
+        "stock",
+        "profit",
+        "investors",
+        "deal"
+      ],
+      "sample": {
+        "title": "Startup Raises $500 Million At Huge Valuation",
+        "bullets": [
+          "Investors are betting big on the new technology",
+          "The company is now worth over $5 billion",
+          "It plans to hire more engineers this year"
+        ]
+      }
     },
     "apps": {
       "video": "stack",
-      "label": "APP & SOFTWARE", "template": "card", "icon": "app",
-      "colors": {"bg1": "#07140d", "bg2": "#0f4a2a", "accent": "#5dff9a"},
-      "keywords": ["app", "update", "rollout", "feature", "whatsapp", "instagram", "youtube", "chrome", "windows", "ios", "software", "browser", "play store", "app store", "beta"],
-      "sample": {"title": "WhatsApp Adds Long Awaited Feature To Chats", "bullets": ["Users can now do more without leaving the chat", "Rolling out slowly to Android and iPhone", "Update the app to check if you got it"]}
+      "label": "APP & SOFTWARE",
+      "template": "card",
+      "icon": "app",
+      "colors": {
+        "bg1": "#07140d",
+        "bg2": "#0f4a2a",
+        "accent": "#5dff9a"
+      },
+      "keywords": [
+        "app",
+        "update",
+        "rollout",
+        "feature",
+        "whatsapp",
+        "instagram",
+        "youtube",
+        "chrome",
+        "windows",
+        "ios",
+        "software",
+        "browser",
+        "play store",
+        "app store",
+        "beta"
+      ],
+      "sample": {
+        "title": "WhatsApp Adds Long Awaited Feature To Chats",
+        "bullets": [
+          "Users can now do more without leaving the chat",
+          "Rolling out slowly to Android and iPhone",
+          "Update the app to check if you got it"
+        ]
+      }
     },
     "howto": {
       "video": "stack",
-      "label": "TECH TIPS", "template": "minimal", "icon": "bulb",
-      "colors": {"bg1": "#f6f4ef", "bg2": "#f6f4ef", "accent": "#ff8a3d"},
-      "keywords": ["how to", "tips", "tricks", "guide", "explained", "settings", "hidden feature", "best way"],
-      "sample": {"title": "5 Phone Settings You Should Turn Off Today", "bullets": ["Background app refresh drains your battery", "Location history for apps that don't need it", "Auto-download on mobile data"]}
+      "label": "TECH TIPS",
+      "template": "minimal",
+      "icon": "bulb",
+      "colors": {
+        "bg1": "#f6f4ef",
+        "bg2": "#f6f4ef",
+        "accent": "#ff8a3d"
+      },
+      "keywords": [
+        "how to",
+        "tips",
+        "tricks",
+        "guide",
+        "explained",
+        "settings",
+        "hidden feature",
+        "best way"
+      ],
+      "sample": {
+        "title": "5 Phone Settings You Should Turn Off Today",
+        "bullets": [
+          "Background app refresh drains your battery",
+          "Location history for apps that don't need it",
+          "Auto-download on mobile data"
+        ]
+      }
     },
     "general": {
       "video": "focus",
-      "label": "TECH NEWS", "template": "headline", "icon": "spark",
-      "colors": {"bg1": "#0a0c1e", "bg2": "#2d0a50", "accent": "#7c9cff"},
+      "label": "TECH NEWS",
+      "template": "headline",
+      "icon": "spark",
+      "colors": {
+        "bg1": "#0a0c1e",
+        "bg2": "#2d0a50",
+        "accent": "#7c9cff"
+      },
       "keywords": [],
-      "sample": {"title": "Big Tech Story Everyone Is Talking About", "bullets": ["Here is what happened in simple words", "Why it matters for everyday users", "What could change next"]}
+      "sample": {
+        "title": "Big Tech Story Everyone Is Talking About",
+        "bullets": [
+          "Here is what happened in simple words",
+          "Why it matters for everyday users",
+          "What could change next"
+        ]
+      }
+    },
+    "code": {
+      "video": "code",
+      "label": "CODE TIP",
+      "template": "code",
+      "icon": "code",
+      "colors": {
+        "bg1": "#0a0f1a",
+        "bg2": "#1c1240",
+        "accent": "#50fa7b"
+      },
+      "keywords": [],
+      "sample": {
+        "title": "List Comprehension In One Line",
+        "bullets": [
+          "Short, practical and easy to remember",
+          "Run it yourself to see the result",
+          "Save this post for later"
+        ],
+        "code": "squares = [x * x for x in range(5)]\nprint(squares)",
+        "lang": "python",
+        "note": "Builds a list in one line",
+        "output": "[0, 1, 4, 9, 16]"
+      }
+    },
+    "sql": {
+      "video": "code",
+      "label": "SQL TIP",
+      "template": "code",
+      "icon": "code",
+      "colors": {
+        "bg1": "#06121f",
+        "bg2": "#0b3a5c",
+        "accent": "#38bdf8"
+      },
+      "keywords": [],
+      "sample": {
+        "title": "GROUP BY In 30 Seconds",
+        "bullets": [
+          "Short, practical and easy to remember",
+          "Run it yourself to see the result",
+          "Save this post for later"
+        ],
+        "code": "SELECT dept, COUNT(*) AS people\nFROM employees\nGROUP BY dept\nORDER BY people DESC;",
+        "lang": "sql",
+        "note": "Counts employees in each department",
+        "output": "dept | people\nIT | 12\nHR | 5"
+      }
+    },
+    "python": {
+      "video": "code",
+      "label": "PYTHON TRICK",
+      "template": "code",
+      "icon": "code",
+      "colors": {
+        "bg1": "#0b1220",
+        "bg2": "#1f3b66",
+        "accent": "#ffd43b"
+      },
+      "keywords": [],
+      "sample": {
+        "title": "Sort A List In One Line",
+        "bullets": [
+          "Short, practical and easy to remember",
+          "Run it yourself to see the result",
+          "Save this post for later"
+        ],
+        "code": "nums = [3, 1, 2]\nprint(sorted(nums, reverse=True))",
+        "lang": "python",
+        "note": "Sorts a list from big to small",
+        "output": "[3, 2, 1]"
+      }
+    },
+    "math": {
+      "video": "focus",
+      "label": "MATH TRICK",
+      "template": "headline",
+      "icon": "spark",
+      "colors": {
+        "bg1": "#040b2b",
+        "bg2": "#123a9a",
+        "accent": "#ffd23f"
+      },
+      "keywords": [],
+      "sample": {
+        "title": "Multiply 12 x 13 In 3 Seconds",
+        "bullets": [
+          "Find how far each number is above 10",
+          "Left box: number plus the other difference",
+          "Right box: multiply the two differences"
+        ]
+      }
     }
   }
 }

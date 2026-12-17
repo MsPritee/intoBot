@@ -32,3 +32,18 @@ def delete(repo_path):
                         json={"message": f"remove {repo_path}", "sha": r.json()["sha"], "branch": GH_BRANCH})
     except Exception as e:
         print(f"[hosting] could not delete {repo_path}: {e}")
+
+def download(url, dest):
+    """Fetch a hosted file back (used to change a reel's music without re-rendering)."""
+    r = requests.get(url, timeout=180)
+    r.raise_for_status()
+    dest.write_bytes(r.content)
+    return dest
+
+def download_repo(repo_path, dest):
+    """Fetch a file from the repo via the GitHub API (no public URL needed)."""
+    r = requests.get(_api(repo_path), headers={**_hdr(), "Accept": "application/vnd.github.raw+json"},
+                     params={"ref": GH_BRANCH}, timeout=180)
+    r.raise_for_status()
+    dest.write_bytes(r.content)
+    return dest

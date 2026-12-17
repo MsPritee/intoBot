@@ -1,116 +1,157 @@
 """Usage: python main.py <command> [account|all|auto]
-posts : due | run | approve | discard | next | dry-run
-reels : reel-make | reel-approve | reel-discard | reel-next | reel-dry-run
-other : status | templates | insights"""
-import json, sys, time, traceback
-import config, db, sources, rank, gemini_gen, image_gen, publish, notify, categories, hosting, video_gen
+Extra inputs are read from the environment: TYPE FORMAT TEMPLATE MUSIC TOPIC ARG
+create : make (alias run) | dry-run | due (scheduler tick)
+review : approve | discard | next | schedule | caption | restyle | music | posted
+other  : status | templates | insights | report | health | voicetest | plan"""
+import os, sys, time, traceback
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+import requests
+import config, db, studio, notify, publish, categories, image_gen
+from vstudio import tts, narration
 
-def pending_path(key):
-    return config.DATA / f"pending_{key}.json"
+def env(name):
+    return os.environ.get(name, "").strip()
 
-def pick_topic(key, acc):
-    ranked = rank.rank(sources.gather(acc), db.keyword_weights(key))
-    min_summary = acc.get("min_summary_chars", 60)
-    for t in ranked[:60]:
-        if len(t["title"].split()) < 5 or len(t["summary"]) < min_summary:
-            continue                                   # too vague: Gemini would have to guess
-        if not rank.matches(t["text"], acc.get("include"), acc.get("exclude")):
+# ------------------------------------------------------------------ choosing accounts / defaults
+def resolve(arg, accounts, only_pending=False, quiet=False):
+    """'all' -> every enabled account; 'auto'/'' -> the only pending one; else a named account."""
+    say = (lambda m: None) if quiet else notify.send
+    arg = (arg or "auto").lower()
+    pend = lambda k: studio.pending_path(k).exists()
+    if arg == "all":
+        keys = [k for k, a in accounts.items() if a["enabled"]]
+        return [k for k in keys if pend(k)] if only_pending else keys
+    if arg == "auto":
+        pending = [k for k in accounts if pend(k)]
+        if len(pending) == 1:
+            return pending
+        say("Which account? Pending: " + (", ".join(pending) or "none") + "\nUse e.g. /approve " + (pending[0] if pending else "tech"))
+        return []
+    if arg not in accounts:
+        say(f"Unknown account '{arg}'. Available: {', '.join(accounts)}"); return []
+    return [arg]
+
+def default_target(acc, type_key="", fmt=""):
+    """When /post is used without choosing type/format: first schedule slot, or first type that allows the format."""
+    if type_key and not fmt:
+        fmt = next((s["format"] for s in acc["schedule"] if s["type"] == type_key), None) or \
+              (acc["types"][type_key]["formats"][0] if type_key in acc["types"] else "image")
+    elif fmt and not type_key:
+        type_key = next((t for t, c in acc["types"].items() if fmt in c["formats"]), next(iter(acc["types"])))
+    elif not type_key and not fmt:
+        s = acc["schedule"][0]; type_key, fmt = s["type"], s["format"]
+    return type_key, fmt
+
+# ------------------------------------------------------------------ scheduler
+def due_slots(accounts, now=None):
+    """Schedule slots whose time has come (and not yet done today). A slot stays valid for `window_h` hours (default 3),
+    so a late GitHub cron tick still posts it; each slot is tried at most twice a day."""
+    now = now or config.now_utc()
+    for key, acc in accounts.items():
+        if not acc["enabled"]:
             continue
-        if db.is_duplicate(key, t["title"], t["url"], t["fingerprint"]):
+        local = now.astimezone(ZoneInfo(acc["timezone"]))
+        for i, slot in enumerate(acc["schedule"]):
+            days = [d.lower()[:3] for d in slot.get("days", [])]
+            if days and local.strftime("%a").lower()[:3] not in days:
+                continue
+            h, m = (int(x) for x in slot["at"].split(":"))
+            start = local.replace(hour=h, minute=m, second=0, microsecond=0)
+            if not (start <= local < start + timedelta(hours=slot.get("window_h", 3))):
+                continue
+            sid, day = f"{i}-{slot['at']}-{slot['type']}-{slot['format']}", local.date().isoformat()
+            attempts, done = db.slot_state(key, day, sid)
+            if not done and attempts < 2:
+                yield key, acc, slot, day, sid
+
+def publish_due_pending(accounts, now):
+    """Posts items you scheduled, and (if autopost_after_min is set) scheduled-slot posts nobody answered."""
+    for key, acc in accounts.items():
+        p = studio.load_pending(key)
+        if not p or p.get("manual"):
             continue
-        return t
-    return None
+        why = None
+        if p.get("publish_at") and now >= datetime.fromisoformat(p["publish_at"]):
+            why = "Posted ✅ (scheduled)"
+        elif acc.get("autopost_after_min") and p.get("from_slot") and not p.get("publish_at"):
+            age = (now - datetime.fromisoformat(p["created_at"])).total_seconds() / 60
+            if age >= acc["autopost_after_min"]:
+                why = f"Auto-posted ✅ (no reply in {acc['autopost_after_min']} min)"
+        if why:
+            try:
+                studio.approve(key, acc, prefix=why)
+            except Exception as e:
+                traceback.print_exc(); notify.send(f"❌ [{acc['name']}] scheduled publish failed: {e}")
 
-def logo_for(key):
-    p = config.ROOT / "assets" / f"logo_{key}.png"
-    return p if p.exists() else config.ROOT / "assets" / "logo.png"
+def run_due(accounts):
+    now = config.now_utc()
+    publish_due_pending(accounts, now)
+    failed = False
+    for key, acc, slot, day, sid in list(due_slots(accounts, now)):
+        db.slot_begin(key, day, sid)
+        try:
+            if studio.create(key, acc, slot["type"], slot["format"], slot.get("template", "auto"), slot.get("music", "auto"),
+                             from_slot=True):
+                db.slot_done(key, day, sid)
+        except Exception as e:
+            failed = True; traceback.print_exc()
+            notify.send(f"❌ [{acc['name']}] scheduled {slot['type']}/{slot['format']} failed: {e}")
+    return failed
 
-def run_account(key, acc, dry=False):
-    """Returns True when the run finished (post queued/published, or no topic)."""
-    name = acc["name"]
-    if pending_path(key).exists() and not dry:
-        notify.send(f"⏸ [{name}] previous post is still waiting for approval - skipped.")
-        return True
-    topic = pick_topic(key, acc)
-    if not topic:
-        notify.send(f"[{name}] No fresh matching topic found." if not dry else "no topic")
-        return True
-    print(f"[{key}] topic: {topic['title']}  (seen in: {', '.join(topic['sources'])})")
-    content = gemini_gen.generate(topic, acc)
-    cat_key = categories.classify(topic, acc)
-    cat = categories.get(cat_key)
-    series_no = db.next_series_no(key, cat_key) if cat["numbered"] else None
-    img = image_gen.render(content["image_title"], content["bullets"], topic["source"],
-                           config.IMAGES / f"{key}-{time.strftime('%Y%m%d-%H%M')}.jpg",
-                           name=name, handle=acc["handle"], category=cat, series_no=series_no,
-                           cta=acc.get("cta"), logo=logo_for(key))
-    print(f"[{key}] category: {cat_key} #{series_no} (template {cat['template']})\n{content['caption']}")
-    if dry:
-        return True
-    url = publish.upload_to_github(img)
-    approval = acc.get("approval", config.APPROVAL_MODE)
-    row = db.add(key, topic["title"], topic["url"], topic["fingerprint"],
-                 status="pending" if approval else "posting", category=cat_key)
-    if approval:
-        pending_path(key).write_text(json.dumps(dict(row=row, title=topic["title"], image_url=url,
-                                                     caption=content["caption"])))
-        notify.send_photo(img, f"👀 [{name}] {acc['handle']}\n🏷 {cat['label']}" + (f" #{series_no}" if series_no else "") + f"\n{topic['title']}",
-                          buttons=[[("✅ Approve", f"approve:{key}"), ("🔄 Another topic", f"next:{key}")],
-                                   [("🗑 Discard", f"discard:{key}")]])
-        notify.send(f"Caption for [{name}]:\n\n{content['caption']}")
-    else:
-        uid, tok = config.creds(acc)
-        db.mark_posted(row, publish.publish(uid, tok, url, content["caption"]))
-        notify.send(f"Posted ✅ [{name}] {topic['title']}")
-    return True
+# ------------------------------------------------------------------ plan (does this run need Node + FFmpeg?)
+def needs_render(accounts):
+    action, fmt = env("ACTION") or "due", env("FORMAT")
+    arg = env("ACCOUNT") or "auto"
+    if action == "due":
+        return any(s["format"] == "reel" for _, _, s, _, _ in due_slots(accounts))
+    if action in ("make", "run", "dry-run"):
+        return any(default_target(accounts[k], env("TYPE"), fmt)[1] == "reel" for k in resolve("all" if arg == "auto" else arg, accounts, quiet=True))
+    if action == "voicetest":
+        return True                                      # needs FFmpeg to convert the samples
+    if action in ("next", "restyle", "music"):
+        return any((studio.load_pending(k) or {}).get("format") == "reel" for k in resolve(arg, accounts, True, quiet=True))
+    return False
 
-def approve(key, acc):
-    pp = pending_path(key)
-    if not pp.exists():
-        notify.send(f"[{acc['name']}] nothing pending."); return
-    p = json.loads(pp.read_text())
-    uid, tok = config.creds(acc)
-    media_id = publish.publish(uid, tok, p["image_url"], p["caption"])   # if this fails, pending stays for retry
-    db.mark_posted(p["row"], media_id)
-    pp.unlink()
-    notify.send(f"Posted ✅ [{acc['name']}] {p.get('title', '')}")
-
-def discard(key, acc):
-    pp = pending_path(key)
-    if not pp.exists():
-        notify.send(f"[{acc['name']}] nothing pending."); return
-    db.delete(json.loads(pp.read_text())["row"]); pp.unlink()
-    notify.send(f"🗑 [{acc['name']}] pending post discarded.")
-
-def next_topic(key, acc):
-    pp = pending_path(key)
-    if pp.exists():
-        db.reject(json.loads(pp.read_text())["row"]); pp.unlink()   # rejected topic is never reused
-    run_account(key, acc)
-
-def preview_templates(accounts, arg):
-    """Render one sample per category with the account's name/handle and send them to Telegram."""
-    key = arg if arg in accounts else next((k for k, a in accounts.items() if a["enabled"]), next(iter(accounts)))
-    acc, cfg = accounts[key], categories.load()
-    for ck in (acc.get("categories") or list(cfg["categories"])):
-        if ck not in cfg["categories"]:
-            continue
-        cat, s = categories.get(ck, cfg), cfg["categories"][ck]
-        img = image_gen.render(s["sample"]["title"], s["sample"]["bullets"], "Sample Source",
-                               config.IMAGES / "previews" / f"{key}-{ck}.jpg", name=acc["name"], handle=acc["handle"],
-                               category=cat, series_no=12, cta=acc.get("cta"), logo=logo_for(key))
-        kws = ", ".join(s.get("keywords", [])[:6]) or "everything else (default)"
-        notify.send_photo(img, f"🎨 {cat['label']} · template '{cat['template']}'\nUsed when topic has: {kws}")
-        print(f"[templates] {img}")
-
+# ------------------------------------------------------------------ info commands
 def status(accounts):
     lines = ["📊 Bot status"]
     for key, acc in accounts.items():
         n, last = db.summary(key)
-        lines.append(f"{'🟢' if acc['enabled'] else '⚪'} {key} ({acc['name']}) {acc['handle']}\n"
-                     f"   pending post: {'YES' if pending_path(key).exists() else 'no'} | pending reel: {'YES' if reel_pending_path(key).exists() else 'no'}"
-                     f" | posted: {n} | last: {last or '-'}")
+        p = studio.load_pending(key)
+        pend = "no" if not p else f"YES ({p['format']}" + (f", scheduled {p['publish_at'][:16]}Z" if p.get("publish_at") else "") + ")"
+        slots = ", ".join(f"{s['at']} {s['type']}/{s['format']}" for s in acc["schedule"])
+        lines.append(f"{'🟢' if acc['enabled'] else '⚪'} {key} ({acc['name']}) {acc['handle']}\n   pending: {pend} | posted: {n} | last: {last or '-'}\n   daily: {slots}")
     notify.send("\n".join(lines)); print("\n".join(lines))
+
+def preview_templates(accounts, arg):
+    key = arg if arg in accounts else next((k for k, a in accounts.items() if a["enabled"]), next(iter(accounts)))
+    acc, cfg = accounts[key], categories.load()
+    for ck, c in cfg["categories"].items():
+        cat, s = categories.get(ck, cfg), c["sample"]
+        code = image_gen.code_dict(dict(code=s["code"], code_lang=s["lang"], note=s.get("note", ""), output=s.get("output", ""))) if s.get("code") else None
+        img = image_gen.render(s["title"], s["bullets"], "" if code else "Sample Source", config.IMAGES / "previews" / f"{key}-{ck}.jpg",
+                               name=acc["name"], handle=acc["handle"], category=cat, series_no=12, cta=acc.get("cta"),
+                               logo=studio.logo_for(key), code=code)
+        kws = ", ".join(c.get("keywords", [])[:6]) or "(chosen by content type)" if code else ", ".join(c.get("keywords", [])[:6]) or "everything else"
+        notify.send_photo(img, f"🎨 {cat['label']} · image template '{cat['template']}' · reel layout '{cat['video']}'\nUsed for: {kws}")
+        print(f"[templates] {img}")
+
+def voicetest(accounts):
+    """Sends the same sample line in several Gemini voices to Telegram so you can listen and pick one."""
+    import subprocess
+    acc = next((a for a in accounts.values() if a["enabled"]), next(iter(accounts.values())))
+    vcfg = {**acc.get("video", {}), **next((t.get("video", {}) for t in acc["types"].values() if t.get("engine") == "math"), {})}
+    style = vcfg.get("style") or tts.DEFAULT_STYLE
+    text = narration.spoken_text(narration.speak("Namaste dosto! Aaj ka trick: {a} guna {b}. Left box {left}, right box {right}. Answer {answer}!",
+                                                 a=16, b=14, left=22, right=24, answer=224))
+    voices = [v.strip() for v in (env("ARG") or ",".join(tts.VOICES_TO_TRY)).split(",") if v.strip()]
+    notify.send(f"🎙 Voice test: {len(voices)} voices, style: {style[:70]}…\nSunke batao kaunsi voice chahiye (accounts.json → video.voice).")
+    for v in voices:
+        wav, d = tts.synth(text, v, style, vcfg.get("tts"))
+        m4a = wav.with_suffix(".m4a")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "128k", str(m4a)], check=True)
+        notify.send_audio(m4a, f"{v} ({d:.1f}s)")
 
 def collect_insights(accounts):
     for r in db.needs_metrics():
@@ -120,143 +161,78 @@ def collect_insights(accounts):
         except Exception as e:
             print(f"[insights] {r['ig_media_id']}: {e}")
 
-def resolve(arg, accounts, only_pending=False, pending_fn=None):
-    """'all' -> every enabled account; 'auto'/'' -> the only pending account; else a named account."""
-    arg = (arg or "auto").lower()
-    pending_fn = pending_fn or pending_path
-    if arg == "all":
-        keys = [k for k, a in accounts.items() if a["enabled"]]
-        return [k for k in keys if pending_fn(k).exists()] if only_pending else keys
-    if arg == "auto":
-        pend = [k for k in accounts if pending_fn(k).exists()]
-        if len(pend) == 1: return pend
-        notify.send("Which account? Pending: " + (", ".join(pend) or "none") + "\nUse e.g. /approve " + (pend[0] if pend else "tech"))
-        return []
-    if arg not in accounts:
-        notify.send(f"Unknown account '{arg}'. Available: {', '.join(accounts)}"); return []
-    return [arg]
+def report():
+    rows = db.report(30)
+    if not rows:
+        notify.send("📈 No insights yet. Numbers are collected about a day after each post."); return
+    lines = ["📈 Last 30 days (average per post)"]
+    for r in rows:
+        lines.append(f"• {r['account']}/{r['ctype'] or 'news'} · {r['kind']}: {r['n']} posts · reach {int(r['reach'] or 0)} · "
+                     f"likes {int(r['likes'] or 0)} · saves {int(r['saves'] or 0)}")
+    lines.append("\nTip: keep the formats and types at the top; make fewer of the bottom ones.")
+    notify.send("\n".join(lines))
 
-
-# ---------------------------------------------------------------- reels
-def reel_pending_path(key):
-    return config.DATA / f"reelpending_{key}.json"
-
-def _reel_cleanup(p):
-    for rp in p.get("repo_paths", []):
-        hosting.delete(rp)
-
-def make_reel(key, acc, dry=False):
-    """Gemini script -> HTML/CSS scenes -> Puppeteer frames -> FFmpeg MP4 -> Telegram review."""
-    name = acc["name"]
-    if reel_pending_path(key).exists() and not dry:
-        notify.send(f"⏸ [{name}] previous reel is still waiting for review - skipped.")
-        return True
-    topic = pick_topic(key, acc)
-    if not topic:
-        notify.send(f"[{name}] No fresh matching topic for a reel."); return True
-    print(f"[{key}] reel topic: {topic['title']}")
-    content = gemini_gen.generate_reel(topic, acc)
-    cat_key = categories.classify(topic, acc)
-    cat = categories.get(cat_key)
-    series_no = db.next_series_no(key, cat_key) if cat["numbered"] else None
-    mp4, cover = video_gen.render(content, topic, acc, cat, series_no,
-                                  config.VIDEOS / f"{key}-{time.strftime('%Y%m%d-%H%M')}.mp4", logo=logo_for(key))
-    label = cat["label"] + (f" #{series_no}" if series_no else "")
-    print(f"[{key}] reel: {mp4} ({mp4.stat().st_size // 1024} KB) | {label}\n{content['caption']}")
-    if dry:
-        notify.send_video(mp4, f"🧪 DRY RUN [{name}] {label}\n{topic['title']}")
-        notify.send(f"Caption (Gemini):\n\n{content['caption']}")
-        return True
-    video_url, vpath = hosting.upload(mp4)
-    cover_url, cpath = hosting.upload(cover)
-    review = acc.get("reel_approval", True)             # testing phase: every reel is reviewed by you first
-    row = db.add(key, topic["title"], topic["url"], topic["fingerprint"],
-                 status="pending" if review else "posting", category=cat_key, kind="reel")
-    p = dict(row=row, title=topic["title"], video_url=video_url, cover_url=cover_url,
-             repo_paths=[vpath, cpath], caption=content["caption"])
-    if review:
-        reel_pending_path(key).write_text(json.dumps(p))
-        notify.send_video(mp4, f"🎬 [{name}] {acc['handle']}\n🏷 {label}\n{topic['title']}",
-                          buttons=[[("✅ Upload to Instagram", f"vapprove:{key}"), ("🔄 Another topic", f"vnext:{key}")],
-                                   [("🗑 Discard", f"vdiscard:{key}")]])
-        notify.send(f"Caption for [{name}] reel:\n\n{content['caption']}")
-    else:
+def health(accounts):
+    lines = ["🩺 Health check"]
+    for key, acc in accounts.items():
+        if not acc["enabled"]:
+            continue
         uid, tok = config.creds(acc)
-        db.mark_posted(row, publish.publish_reel(uid, tok, video_url, content["caption"], cover_url))
-        _reel_cleanup(p)
-        notify.send(f"Reel posted ✅ [{name}] {topic['title']}")
-    return True
+        if not (uid and tok):
+            lines.append(f"❌ {key}: secrets {acc.get('ig_user_id_secret')} / {acc.get('ig_token_secret')} are missing"); continue
+        try:
+            r = requests.get(f"{config.ig_base(tok)}/{uid}", params={"fields": "username", "access_token": tok}, timeout=30)
+            j = r.json()
+            lines.append(f"✅ {key}: token works (@{j['username']})" if r.ok else f"❌ {key}: {j.get('error', {}).get('message', r.text[:120])}")
+        except Exception as e:
+            lines.append(f"❌ {key}: {e}")
+    notify.send("\n".join(lines))
 
-def reel_approve(key, acc):
-    pp = reel_pending_path(key)
-    if not pp.exists():
-        notify.send(f"[{acc['name']}] no reel pending."); return
-    p = json.loads(pp.read_text())
-    uid, tok = config.creds(acc)
-    media_id = publish.publish_reel(uid, tok, p["video_url"], p["caption"], p.get("cover_url"))  # failure keeps it pending
-    db.mark_posted(p["row"], media_id)
-    _reel_cleanup(p); pp.unlink()
-    notify.send(f"Reel posted ✅ [{acc['name']}] {p.get('title', '')}")
-
-def reel_discard(key, acc):
-    pp = reel_pending_path(key)
-    if not pp.exists():
-        notify.send(f"[{acc['name']}] no reel pending."); return
-    p = json.loads(pp.read_text())
-    db.delete(p["row"]); _reel_cleanup(p); pp.unlink()
-    notify.send(f"🗑 [{acc['name']}] pending reel discarded.")
-
-def reel_next(key, acc):
-    pp = reel_pending_path(key)
-    if pp.exists():
-        p = json.loads(pp.read_text())
-        db.reject(p["row"]); _reel_cleanup(p); pp.unlink()     # rejected topic is never reused
-    make_reel(key, acc)
-
-REEL_CMDS = {"reel-make": make_reel, "reel-approve": reel_approve, "reel-discard": reel_discard, "reel-next": reel_next}
-
-def migrate_legacy(accounts):
-    old = config.DATA / "pending.json"          # single-account version of the bot
-    if old.exists():
-        old.rename(pending_path(next(iter(accounts))))
-
+# ------------------------------------------------------------------ dispatcher
 def main(cmd, arg):
     accounts = config.load_accounts()
-    migrate_legacy(accounts)
-    failed = False
-    if cmd == "status":
-        return status(accounts)
-    if cmd == "templates":
-        return preview_templates(accounts, arg)
-    if cmd == "insights":
-        return collect_insights(accounts)
+    studio.migrate_legacy(accounts)
+    cmd = {"run": "make"}.get(cmd, cmd)
+    if cmd == "plan":
+        out = "render=" + ("true" if needs_render(accounts) else "false")
+        print(out)
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                f.write(out + "\n")
+        return
+    if cmd == "status":    return status(accounts)
+    if cmd == "templates": return preview_templates(accounts, arg)
+    if cmd == "insights":  return collect_insights(accounts)
+    if cmd == "report":    return report()
+    if cmd == "voicetest": return voicetest(accounts)
+    if cmd == "health":    return health(accounts)
     if cmd == "due":
-        hour = time.gmtime().tm_hour
-        keys = [k for k, a in accounts.items() if a["enabled"] and hour >= a.get("post_hour_utc", 3) and not db.has_run_today(k)]
-    elif cmd in REEL_CMDS or cmd == "reel-dry-run":
-        if cmd in ("reel-make", "reel-dry-run"):
-            keys = resolve("all" if (arg or "auto") == "auto" else arg, accounts)
-        else:
-            keys = resolve(arg, accounts, only_pending=cmd != "reel-next", pending_fn=reel_pending_path)
-    elif cmd in ("approve", "discard", "next"):
-        keys = resolve(arg, accounts, only_pending=cmd != "next")
-    else:                                       # run, dry-run
+        if run_due(accounts):
+            sys.exit(1)
+        return
+    if cmd in ("make", "dry-run"):
         keys = resolve("all" if (arg or "auto") == "auto" else arg, accounts)
+    else:
+        keys = resolve(arg, accounts, only_pending=cmd != "next")
+    failed = False
     for key in keys:
         acc = accounts[key]
         try:
-            if cmd == "reel-dry-run":
-                make_reel(key, acc, dry=True)
-            elif cmd in REEL_CMDS:
-                REEL_CMDS[cmd](key, acc)
-            elif cmd in ("due", "run", "dry-run"):
-                if run_account(key, acc, dry=cmd == "dry-run") and cmd == "due":
-                    db.mark_run(key)
+            if cmd in ("make", "dry-run"):
+                t, f = default_target(acc, env("TYPE"), env("FORMAT"))
+                studio.create(key, acc, t, f, env("TEMPLATE") or "auto", env("MUSIC") or "auto", custom=env("TOPIC") or None, dry=cmd == "dry-run")
+            elif cmd == "approve":  studio.approve(key, acc)
+            elif cmd == "discard":  studio.discard(key, acc)
+            elif cmd == "next":     studio.next_topic(key, acc)
+            elif cmd == "schedule": studio.schedule(key, acc, env("ARG") or "1h")
+            elif cmd == "caption":  studio.edit_caption(key, acc, env("ARG") or "redo")
+            elif cmd == "restyle":  studio.restyle(key, acc, env("ARG") or "auto")
+            elif cmd == "music":    studio.change_music(key, acc, env("ARG") or "auto")
+            elif cmd == "posted":   studio.posted_manually(key, acc)
             else:
-                {"approve": approve, "discard": discard, "next": next_topic}[cmd](key, acc)
+                notify.send(f"Unknown command '{cmd}'")
         except Exception as e:
-            failed = True
-            traceback.print_exc()
+            failed = True; traceback.print_exc()
             notify.send(f"❌ [{acc['name']}] {cmd} failed: {e}")
     if failed:
         sys.exit(1)

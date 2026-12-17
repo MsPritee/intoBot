@@ -73,3 +73,29 @@ def publish_reel(uid, token, video_url, caption, cover_url=None, retries=4):
                                     data={"creation_id": cid, "access_token": token}))["id"]
     print(f"[ig] published reel {media_id}")
     return media_id
+
+def _post_retry(url, data, retries=4):
+    for attempt in range(retries):
+        try:
+            return _check(requests.post(url, data=data, timeout=60))["id"]
+        except RuntimeError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(15)       # the hosted file can lag a few seconds
+
+def publish_carousel(uid, token, image_urls, caption):
+    """2-10 images: one child container per image, then a CAROUSEL container, then publish."""
+    if not uid or not token:
+        raise RuntimeError("Missing Instagram user id / token secret for this account")
+    base = ig_base(token)
+    kids = [_post_retry(f"{base}/{uid}/media", {"image_url": u, "is_carousel_item": "true", "access_token": token})
+            for u in image_urls]
+    for k in kids:
+        wait_ready(token, k)
+    parent = _post_retry(f"{base}/{uid}/media", {"media_type": "CAROUSEL", "children": ",".join(kids),
+                                                  "caption": caption, "access_token": token})
+    wait_ready(token, parent, timeout=180)
+    media_id = _check(requests.post(f"{base}/{uid}/media_publish", timeout=60,
+                                    data={"creation_id": parent, "access_token": token}))["id"]
+    print(f"[ig] published carousel {media_id}")
+    return media_id

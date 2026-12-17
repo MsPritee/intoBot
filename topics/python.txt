@@ -1,0 +1,21 @@
+# One topic per line. The bot uses them in order and skips ones it has already posted.
+List comprehension: write loops in one line
+What does enumerate() do?
+zip(): loop over two lists together
+f-strings: the cleanest way to format text
+Swap two variables without a temp variable
+dict.get(): avoid KeyError
+Sort a list of dictionaries by a key
+set(): remove duplicates from a list in one line
+What is *args and **kwargs?
+Reverse a string in Python
+any() and all(): check conditions fast
+Merge two dictionaries in one line
+The walrus operator := explained
+Read a file safely with a with block
+lambda functions: when to use them
+Count items fast with collections.Counter
+Default arguments: the mutable list trap
+Slicing: [::-1] and friends
+map() and filter() with simple examples
+Find the most common item in a list

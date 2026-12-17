@@ -1,32 +1,27 @@
-// Telegram -> GitHub bridge. Buttons and commands in Telegram start the "Daily post" workflow.
-// Required Worker settings (Settings > Variables and Secrets):
+// Telegram -> GitHub bridge for the Instagram studio bot (v5).
+// Worker settings (Settings > Variables and Secrets):
 //   TELEGRAM_BOT_TOKEN (secret), TELEGRAM_CHAT_ID, WEBHOOK_SECRET (secret),
-//   GH_PAT (secret), GH_REPO (e.g. "yourname/yourrepo"), GH_BRANCH (e.g. "main")
-// Also serves /media/<file> (reel videos + covers from the repo) with correct headers for Instagram.
+//   GH_PAT (secret), GH_REPO ("yourname/yourrepo"), GH_BRANCH ("main")
+// Also serves /media/<file> (reel videos + images from the repo) with the headers Instagram needs.
 
-// button -> [workflow file, action]
-const BUTTONS = {
-  approve: ["post.yml", "approve"], discard: ["post.yml", "discard"], next: ["post.yml", "next"],
-  vapprove: ["video.yml", "approve"], vdiscard: ["video.yml", "discard"], vnext: ["video.yml", "next"],
+const WORKFLOW = "studio.yml";
+const NAME_RE = /^[a-z0-9_]{1,14}$/;
+const FMT = { i: ["image", "🖼 Image"], c: ["carousel", "🎞 Carousel"], r: ["reel", "🎬 Reel"] };
+const FMT_LETTER = { image: "i", carousel: "c", reel: "r" };
+const TEMPLATES = {
+  i: ["headline", "center", "split", "card", "minimal", "code"],
+  c: ["headline", "center", "split", "card", "minimal", "code"],
+  r: ["focus", "stack", "code"],
 };
-const NAME_RE = /^[a-z0-9_]{1,20}$/;
-
-const HELP = `🤖 Bot commands
-/status - accounts, pending posts, last post
-/post [account|all] - make a new post now
-/approve [account] - publish the pending post
-/discard [account] - drop the pending post
-/next [account] - reject topic, make another
-/templates [account] - preview all post styles
-/reel [account|all] - make a reel (sent here for review)
-/reeldry [account] - test render, nothing is saved
-/rapprove [account] - upload the reviewed reel
-/rdiscard [account] - drop the pending reel
-/rnext [account] - reject topic, new reel
-/insights - collect likes/reach
-/help - this message
-
-[account] is optional when only one post is pending.`;
+const HELP = `🤖 Instagram Studio
+/post - choose channel → type → format → style → music
+/post <channel> - start from a channel
+/now <channel> - make the default post right away
+/topic <channel> <type> <image|carousel|reel> <your topic> - post about your own topic
+/reel [channel] - make a reel now · /reeldry [channel] - test render
+/approve /discard /next /posted [channel]
+/status · /report · /health · /templates [channel] · /insights
+/voicetest - hear the maths-video voices`;
 
 export default {
   async fetch(request, env) {
@@ -47,98 +42,212 @@ export default {
   },
 };
 
-async function handle(update, env) {
-  if (update.callback_query) return onButton(update.callback_query, env);
-  const m = update.message;
-  if (!m || !m.text) return;
-  if (String(m.chat.id) !== String(env.TELEGRAM_CHAT_ID)) return;   // owner only
-
-  const parts = m.text.trim().split(/\s+/);
-  const cmd = parts[0].split("@")[0].toLowerCase();
-  const arg = (parts[1] || "").toLowerCase();
-  if (arg && arg !== "all" && !NAME_RE.test(arg)) return say(env, "Invalid account name.");
-
-  switch (cmd) {
-    case "/start":
-    case "/help":
-      return say(env, HELP);
-    case "/status":
-    case "/accounts":
-      return run(env, "status", "auto", "Fetching status…");
-    case "/post":
-      return run(env, "run", arg || "all", `Creating a post for ${arg || "all accounts"}…`);
-    case "/approve":
-    case "/discard":
-    case "/next":
-      return run(env, cmd.slice(1), arg || "auto", `${cmd.slice(1)} started…`);
-    case "/reel":
-      return run(env, "make", arg || "all", `Making a reel for ${arg || "all accounts"} (takes ~3 min)…`, "video.yml");
-    case "/reeldry":
-      return run(env, "dry-run", arg || "auto", "Test render started (~3 min)…", "video.yml");
-    case "/rapprove":
-    case "/rdiscard":
-    case "/rnext":
-      return run(env, { "/rapprove": "approve", "/rdiscard": "discard", "/rnext": "next" }[cmd], arg || "auto",
-                 "Working on the reel…", "video.yml");
-    case "/templates":
-      return run(env, "templates", arg || "auto", "Rendering style previews…");
-    case "/insights":
-      return run(env, "insights", "auto", "Collecting insights…");
-    default:
-      return say(env, "Unknown command. Try /help");
-  }
-}
-
-async function onButton(q, env) {
-  if (String(q.message?.chat?.id) !== String(env.TELEGRAM_CHAT_ID)) return;   // owner only
-  const [action, account] = (q.data || "").split(":");
-  if (!BUTTONS[action] || !NAME_RE.test(account || "")) {
-    return tg(env, "answerCallbackQuery", { callback_query_id: q.id, text: "Unknown button" });
-  }
-  const [wf, act] = BUTTONS[action];
-  const ok = await dispatch(env, act, account, wf);
-  await tg(env, "answerCallbackQuery", {
-    callback_query_id: q.id,
-    text: ok ? `${act} started for ${account}…` : "GitHub rejected the request (check GH_PAT / GH_REPO)",
-    show_alert: !ok,
-  });
-  if (ok) {   // remove the buttons so they can't be pressed twice
-    await tg(env, "editMessageReplyMarkup", {
-      chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] },
-    });
-  }
-}
-
-async function run(env, action, account, okText, workflow = "post.yml") {
-  const ok = await dispatch(env, action, account, workflow);
-  return say(env, ok ? `⏳ ${okText}` : "❌ Could not start the workflow (check GH_PAT / GH_REPO / GH_BRANCH).");
-}
-
-async function dispatch(env, action, account, workflow = "post.yml") {
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${workflow}/dispatches`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.GH_PAT}`,
-      Accept: "application/vnd.github+json",
-      "User-Agent": "ig-bot-worker",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ ref: env.GH_BRANCH || "main", inputs: { action, account } }),
-  });
-  if (r.status !== 204) console.log("dispatch failed", r.status, await r.text());
-  return r.status === 204;
-}
-
-const say = (env, text) => tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text });
-
+// ---------------------------------------------------------------- Telegram helpers
 function tg(env, method, body) {
   return fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
 }
+const kb = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data.slice(0, 64) }))) });
+const chunk = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
+const say = (env, text, rows) => tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text, ...(rows ? { reply_markup: kb(rows) } : {}) });
+// show a menu: edit the message the button was on, or send a new one
+const show = (env, q, text, rows) => q
+  ? tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text, reply_markup: kb(rows) })
+  : say(env, text, rows);
+const setKeyboard = (env, q, rows) => tg(env, "editMessageReplyMarkup", {
+  chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: rows ? kb(rows) : { inline_keyboard: [] } });
 
-// Serves media/<file> from the repo with the headers Instagram expects (video/mp4, byte ranges).
+// ---------------------------------------------------------------- GitHub helpers
+const ghHeaders = (env, accept = "application/vnd.github+json") => ({
+  Authorization: `Bearer ${env.GH_PAT}`, Accept: accept, "User-Agent": "ig-bot-worker", "X-GitHub-Api-Version": "2022-11-28" });
+
+let lastError = "";
+async function dispatch(env, inputs) {
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+    method: "POST", headers: { ...ghHeaders(env), "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: env.GH_BRANCH || "main", inputs }),
+  });
+  if (r.status === 204) return true;
+  let msg = ""; try { msg = (await r.json()).message || ""; } catch (e) {}
+  lastError = `GitHub ${r.status}: ${msg}`;
+  console.log("dispatch failed", lastError);
+  return false;
+}
+async function run(env, inputs, okText) {
+  if (await dispatch(env, inputs)) return say(env, `⏳ ${okText}`);
+  const tok = env.GH_PAT ? `${env.GH_PAT.slice(0, 4)}… (${env.GH_PAT.length} chars)` : "MISSING";
+  return say(env, `❌ Could not start the workflow.\n${lastError}\nrepo: ${env.GH_REPO} | branch: ${env.GH_BRANCH || "main"} | GH_PAT: ${tok}`);
+}
+async function loadAccounts(env) {
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/accounts.json?ref=${env.GH_BRANCH || "main"}`,
+    { headers: ghHeaders(env, "application/vnd.github.raw+json") });
+  if (!r.ok) throw new Error(`accounts.json: GitHub ${r.status}`);
+  const doc = JSON.parse(await r.text());
+  const out = {};
+  for (const [k, a] of Object.entries(doc.accounts || {})) {
+    if (a.enabled === false) continue;
+    const types = a.types && Object.keys(a.types).length ? a.types : { news: { label: "News" } };
+    out[k] = { name: a.name || k, types: Object.fromEntries(Object.entries(types).map(([tk, t]) =>
+      [tk, { label: t.label || tk, formats: t.formats || ["image", "carousel", "reel"] }])) };
+  }
+  return out;
+}
+async function musicMoods(env) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/assets/music?ref=${env.GH_BRANCH || "main"}`, { headers: ghHeaders(env) });
+    if (!r.ok) return [];
+    return (await r.json()).filter((x) => x.type === "dir" && /^[a-z0-9_]{1,10}$/.test(x.name)).map((x) => x.name);
+  } catch (e) { return []; }
+}
+
+// ---------------------------------------------------------------- review keyboards (mirror of studio.review_buttons)
+function reviewKeyboard(a, f) {
+  if (f === "m") return [[["✅ Maine post kar diya", `mm:${a}`]], [["🎵 Music", `mu:${a}:m`], ["✏️ Caption", `cp:${a}:m`]],
+                         [["🔄 New topic", `nx:${a}`], ["🗑 Discard", `no:${a}`]]];
+  const rows = [[["✅ Post now", `ok:${a}`], ["🕘 Schedule", `sc:${a}:${f}`]], [["✏️ Caption", `cp:${a}:${f}`], ["🎨 Style", `tp:${a}:${f}`]]];
+  if (f === "r") rows[1].push(["🎵 Music", `mu:${a}:r`]);
+  rows.push([["🔄 New topic", `nx:${a}`], ["🗑 Discard", `no:${a}`]]);
+  return rows;
+}
+
+// ---------------------------------------------------------------- wizard
+async function showChannels(env, q) {
+  const accs = await loadAccounts(env);
+  const rows = chunk(Object.entries(accs).map(([k, a]) => [`📣 ${a.name}`, `w1:${k}`]), 2);
+  return show(env, q, "Kaunsa channel?", rows);
+}
+async function showTypes(env, q, acct) {
+  const a = (await loadAccounts(env))[acct];
+  if (!a) return show(env, q, `Unknown channel '${acct}'.`, [[["↩ Back", "w0"]]]);
+  const rows = chunk(Object.entries(a.types).map(([k, t]) => [t.label, `w2:${acct}:${k}`]), 2);
+  rows.push([["✍️ Apna topic", `wt:${acct}`]], [["↩ Back", "w0"]]);
+  return show(env, q, `${a.name}\nKya banana hai?`, rows);
+}
+async function showFormats(env, q, acct, type) {
+  const a = (await loadAccounts(env))[acct];
+  const t = a && a.types[type];
+  if (!t) return show(env, q, "Unknown type.", [[["↩ Back", "w0"]]]);
+  const rows = [t.formats.filter((f) => FMT_LETTER[f]).map((f) => [FMT[FMT_LETTER[f]][1], `w3:${acct}:${type}:${FMT_LETTER[f]}`])];
+  rows.push([["↩ Back", `w1:${acct}`]]);
+  return show(env, q, `${a.name} · ${t.label}\nFormat?`, rows);
+}
+function showTemplates(env, q, acct, type, f) {
+  const rows = [[["🎯 Auto (recommended)", `w4:${acct}:${type}:${f}:auto`]],
+    ...chunk(TEMPLATES[f].map((t) => [t, `w4:${acct}:${type}:${f}:${t}`]), 3), [["↩ Back", `w2:${acct}:${type}`]]];
+  return show(env, q, "Style/template?\nAuto = is type ka fixed look (series continuity).", rows);
+}
+async function showMusic(env, q, acct, type, f, tpl) {
+  const moods = await musicMoods(env);
+  const base = `w5:${acct}:${type}:${f}:${tpl}`;
+  const rows = [[["🎵 Auto", `${base}:auto`]], ...chunk(moods.map((m) => [m, `${base}:${m}`]), 3),
+    [["🔇 No music", `${base}:none`], ["📱 Instagram audio (manual)", `${base}:manual`]], [["↩ Back", `w3:${acct}:${type}:${f}`]]];
+  return show(env, q, "Music?\n📱 Manual = bot video bhejega, tum Instagram ke apne audio ke saath khud post karoge.", rows);
+}
+async function showSummary(env, q, acct, type, f, tpl, mus) {
+  const a = (await loadAccounts(env))[acct];
+  const t = a.types[type];
+  const text = `✅ Ready\nChannel: ${a.name}\nType: ${t.label}\nFormat: ${FMT[f][1]}\nStyle: ${tpl}` + (f === "r" ? `\nMusic: ${mus}` : "");
+  return show(env, q, text, [[["🚀 Generate", `wg:${acct}:${type}:${f}:${tpl}:${mus}`]], [["↩ Start over", "w0"]]]);
+}
+
+async function onWizard(env, q, data) {
+  const [step, acct, type, f, tpl, mus] = data.split(":");
+  if (acct && !NAME_RE.test(acct)) return;
+  if (step === "w0") return showChannels(env, q);
+  if (step === "w1") return showTypes(env, q, acct);
+  if (step === "wt") return show(env, q, `✍️ Apna topic bhejo aise:\n\n/topic ${acct} <type> <image|carousel|reel> aapka topic yahan\n\nExample:\n/topic ${acct} sql reel What is a LEFT JOIN?`, [[["↩ Back", `w1:${acct}`]]]);
+  if (!FMT[f] && step !== "w2") return;
+  if (step === "w2") return showFormats(env, q, acct, type);
+  if (step === "w3") return showTemplates(env, q, acct, type, f);
+  if (step === "w4") return f === "r" ? showMusic(env, q, acct, type, f, tpl) : showSummary(env, q, acct, type, f, tpl, "-");
+  if (step === "w5") return showSummary(env, q, acct, type, f, tpl, mus);
+  if (step === "wg") {
+    const ok = await dispatch(env, { action: "make", account: acct, type, format: FMT[f][0], template: tpl, music: mus === "-" ? "auto" : mus });
+    await tg(env, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? "Generating…" : "GitHub rejected the request", show_alert: !ok });
+    if (ok) await show(env, q, `⏳ Generating (${f === "r" ? "5–15" : "1–2"} min). Preview yahin Telegram par aayega.`, []);
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- review buttons
+async function onReview(env, q, data) {
+  const [verb, acct, arg] = data.split(":");
+  if (!NAME_RE.test(acct || "")) return;
+  const direct = { ok: "approve", no: "discard", nx: "next", mm: "posted" };
+  const withArg = { s: ["schedule", ""], c: ["caption", ""], t: ["restyle", ""], m: ["music", ""] };
+  let inputs = null;
+  if (direct[verb]) inputs = { action: direct[verb], account: acct };
+  else if (withArg[verb] && arg) { inputs = { action: withArg[verb][0], account: acct, arg }; }
+  else {   // submenus
+    const f = arg;
+    let rows = null;
+    if (verb === "sc") rows = [[["⏱ In 1 hour", `s:${acct}:1h`], ["🌙 Tonight 8 PM", `s:${acct}:8pm`]], [["🌅 Tomorrow 9 AM", `s:${acct}:9am`]]];
+    if (verb === "cp") rows = [[["✂️ Shorter", `c:${acct}:short`], ["😄 Funny", `c:${acct}:fun`], ["🔁 Redo", `c:${acct}:redo`]]];
+    if (verb === "tp") rows = chunk((TEMPLATES[f] || []).map((t) => [t, `t:${acct}:${t}`]), 3);
+    if (verb === "mu") {
+      const moods = await musicMoods(env);
+      rows = [[["🎵 Auto", `m:${acct}:auto`]], ...chunk(moods.map((m) => [m, `m:${acct}:${m}`]), 3),
+              [["🔇 No music", `m:${acct}:none`], ["📱 Manual", `m:${acct}:manual`]]];
+    }
+    if (verb === "bk") return setKeyboard(env, q, reviewKeyboard(acct, f));
+    if (!rows) return tg(env, "answerCallbackQuery", { callback_query_id: q.id, text: "Unknown button" });
+    rows.push([["↩ Back", `bk:${acct}:${f}`]]);
+    await tg(env, "answerCallbackQuery", { callback_query_id: q.id });
+    return setKeyboard(env, q, rows);
+  }
+  const ok = await dispatch(env, inputs);
+  await tg(env, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? `${inputs.action} started…` : "GitHub rejected the request (check GH_PAT / GH_REPO)", show_alert: !ok });
+  if (ok) await setKeyboard(env, q, null);
+}
+
+// ---------------------------------------------------------------- entry
+async function handle(update, env) {
+  if (update.callback_query) {
+    const q = update.callback_query;
+    if (String(q.message?.chat?.id) !== String(env.TELEGRAM_CHAT_ID)) return;   // owner only
+    const data = q.data || "";
+    if (/^w[0-9tg]/.test(data)) { await tg(env, "answerCallbackQuery", { callback_query_id: q.id }); return onWizard(env, q, data); }
+    return onReview(env, q, data);
+  }
+  const m = update.message;
+  if (!m || !m.text || String(m.chat.id) !== String(env.TELEGRAM_CHAT_ID)) return;
+  const parts = m.text.trim().split(/\s+/);
+  const cmd = parts[0].split("@")[0].toLowerCase();
+  const arg = (parts[1] || "").toLowerCase();
+  if (arg && arg !== "all" && !NAME_RE.test(arg)) return say(env, "Invalid channel name.");
+  const acct = arg || "auto";
+
+  switch (cmd) {
+    case "/start": case "/help": return say(env, HELP);
+    case "/post":
+      if (!arg) return showChannels(env, null);
+      if (arg === "all") return run(env, { action: "make", account: "all" }, "Making the default post for all channels…");
+      return showTypes(env, null, arg);
+    case "/now": return run(env, { action: "make", account: arg || "all" }, `Making the default post for ${arg || "all channels"}…`);
+    case "/topic": {
+      const [, a, type, fmt] = parts.map((x, i) => (i < 4 ? x.toLowerCase() : x));
+      const text = parts.slice(4).join(" ");
+      if (!a || !NAME_RE.test(a) || !type || !FMT_LETTER[fmt] || !text) {
+        return say(env, "Use: /topic <channel> <type> <image|carousel|reel> <your topic>\nExample: /topic code sql reel What is a LEFT JOIN?");
+      }
+      return run(env, { action: "make", account: a, type, format: fmt, topic: text.slice(0, 200) }, `Making a ${fmt} about "${text.slice(0, 60)}"…`);
+    }
+    case "/reel": return run(env, { action: "make", account: arg || "all", format: "reel" }, `Making a reel for ${arg || "all channels"} (maths videos: 5–15 min)…`);
+    case "/reeldry": return run(env, { action: "dry-run", account: acct, format: "reel" }, "Test render started (5–15 min), nothing is saved…");
+    case "/approve": case "/discard": case "/next": case "/posted":
+      return run(env, { action: cmd.slice(1), account: acct }, `${cmd.slice(1)} started…`);
+    case "/status": return run(env, { action: "status" }, "Fetching status…");
+    case "/report": return run(env, { action: "report" }, "Building the report…");
+    case "/health": return run(env, { action: "health" }, "Checking tokens…");
+    case "/templates": return run(env, { action: "templates", account: acct }, "Rendering style previews…");
+    case "/voicetest": return run(env, { action: "voicetest" }, "Voice samples coming (1–2 min)…");
+    case "/insights": return run(env, { action: "insights" }, "Collecting insights…");
+    default: return say(env, "Unknown command. Try /help");
+  }
+}
+
+// ---------------------------------------------------------------- media proxy
 async function proxyMedia(url, request, env) {
   const name = url.pathname.slice("/media/".length);
   if (!/^[A-Za-z0-9._-]+\.(mp4|jpg)$/.test(name)) return new Response("not found", { status: 404 });
@@ -147,8 +256,7 @@ async function proxyMedia(url, request, env) {
   if (range) headers.Range = range;
   const up = await fetch(`https://raw.githubusercontent.com/${env.GH_REPO}/${env.GH_BRANCH || "main"}/media/${name}`, { headers });
   if (up.status !== 200 && up.status !== 206) return new Response("not found", { status: 404 });
-  const h = new Headers({ "Content-Type": name.endsWith(".mp4") ? "video/mp4" : "image/jpeg",
-                          "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300" });
+  const h = new Headers({ "Content-Type": name.endsWith(".mp4") ? "video/mp4" : "image/jpeg", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300" });
   for (const k of ["content-length", "content-range"]) if (up.headers.get(k)) h.set(k, up.headers.get(k));
   return new Response(request.method === "HEAD" ? null : up.body, { status: up.status, headers: h });
 }

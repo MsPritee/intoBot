@@ -1,0 +1,21 @@
+# One topic per line. The bot uses them in order and skips ones it has already posted.
+What is a SQL JOIN? INNER vs LEFT in 1 minute
+GROUP BY explained with a simple example
+WHERE vs HAVING: the difference everyone mixes up
+How to find duplicate rows in a table
+How to get the second highest salary
+What is a PRIMARY KEY and why you need it
+COUNT(*) vs COUNT(column): they are not the same
+ORDER BY and LIMIT: get the top 3 rows
+What does DISTINCT do?
+LIKE and wildcards: search text in SQL
+CASE WHEN: if-else inside a query
+What is a NULL? How to filter it correctly
+UNION vs UNION ALL
+What is a subquery? A simple example
+Window functions: ROW_NUMBER in 60 seconds
+How to delete duplicate rows safely
+INNER JOIN with 3 tables
+What is an INDEX and why queries get faster
+COALESCE: replace NULL with a default value
+Running total with a window function

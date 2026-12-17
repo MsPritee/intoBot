@@ -1,4 +1,4 @@
-"""Phase 2: SQLite history (per account), duplicate checks, run log and performance tracking."""
+"""SQLite history (per account), duplicate checks, schedule slots, performance tracking and reports."""
 import sqlite3, time
 from difflib import SequenceMatcher
 from config import DB_PATH
@@ -11,15 +11,15 @@ def conn():
         id INTEGER PRIMARY KEY, title TEXT, url TEXT, fingerprint TEXT, posted_at TEXT,
         status TEXT DEFAULT 'posted', ig_media_id TEXT,
         reach INTEGER, likes INTEGER, comments INTEGER, saves INTEGER, shares INTEGER, metrics_at TEXT,
-        account TEXT DEFAULT '', category TEXT DEFAULT '', kind TEXT DEFAULT 'post')""")
+        account TEXT DEFAULT '', category TEXT DEFAULT '', kind TEXT DEFAULT 'image',
+        ctype TEXT DEFAULT '', template TEXT DEFAULT '')""")
     cols = {r["name"] for r in c.execute("PRAGMA table_info(posts)")}
-    if "account" not in cols:                       # upgrade a single-account database
-        c.execute("ALTER TABLE posts ADD COLUMN account TEXT DEFAULT ''")
-    if "category" not in cols:
-        c.execute("ALTER TABLE posts ADD COLUMN category TEXT DEFAULT ''")
-    if "kind" not in cols:
-        c.execute("ALTER TABLE posts ADD COLUMN kind TEXT DEFAULT 'post'")
-    c.execute("CREATE TABLE IF NOT EXISTS runs(account TEXT, day TEXT, PRIMARY KEY(account, day))")
+    for col, ddl in (("account", "TEXT DEFAULT ''"), ("category", "TEXT DEFAULT ''"), ("kind", "TEXT DEFAULT 'image'"),
+                     ("ctype", "TEXT DEFAULT ''"), ("template", "TEXT DEFAULT ''")):
+        if col not in cols:                                   # upgrade older databases in place
+            c.execute(f"ALTER TABLE posts ADD COLUMN {col} {ddl}")
+    c.execute("""CREATE TABLE IF NOT EXISTS slot_runs(account TEXT, day TEXT, slot TEXT,
+                 attempts INTEGER DEFAULT 0, done INTEGER DEFAULT 0, PRIMARY KEY(account, day, slot))""")
     c.commit()
     return c
 
@@ -38,12 +38,20 @@ def is_duplicate(account, title, url, fp, days=90, title_threshold=0.72, kw_thre
             return True
     return False
 
-def add(account, title, url, fp, status="posted", media_id=None, category="", kind="post"):
+def recent_titles(account, ctype, n=40):
+    return [r["title"] for r in conn().execute(
+        "SELECT title FROM posts WHERE account=? AND ctype=? ORDER BY id DESC LIMIT ?", (account, ctype, n))]
+
+def add(account, title, url, fp, status="posted", media_id=None, category="", kind="image", ctype="", template=""):
     c = conn()
-    cur = c.execute("INSERT INTO posts(account,title,url,fingerprint,posted_at,status,ig_media_id,category,kind) "
-                    "VALUES(?,?,?,?,date('now'),?,?,?,?)", (account, title, url, fp, status, media_id, category, kind))
+    cur = c.execute("INSERT INTO posts(account,title,url,fingerprint,posted_at,status,ig_media_id,category,kind,ctype,template) "
+                    "VALUES(?,?,?,?,date('now'),?,?,?,?,?,?)",
+                    (account, title, url, fp, status, media_id, category, kind, ctype, template))
     c.commit()
     return cur.lastrowid
+
+def set_template(row_id, template):
+    c = conn(); c.execute("UPDATE posts SET template=? WHERE id=?", (template, row_id)); c.commit()
 
 def mark_posted(row_id, media_id):
     c = conn()
@@ -57,21 +65,37 @@ def reject(row_id):
 def delete(row_id):
     c = conn(); c.execute("DELETE FROM posts WHERE id=?", (row_id,)); c.commit()
 
-def has_run_today(account):
-    return conn().execute("SELECT 1 FROM runs WHERE account=? AND day=date('now')", (account,)).fetchone() is not None
+# ---- schedule slots (one row per account/day/slot; attempts are capped so a broken slot can't spam you)
+def slot_state(account, day, slot):
+    r = conn().execute("SELECT attempts, done FROM slot_runs WHERE account=? AND day=? AND slot=?", (account, day, slot)).fetchone()
+    return (r["attempts"], bool(r["done"])) if r else (0, False)
 
-def mark_run(account):
-    c = conn(); c.execute("INSERT OR IGNORE INTO runs VALUES(?, date('now'))", (account,)); c.commit()
+def slot_begin(account, day, slot):
+    c = conn()
+    c.execute("INSERT OR IGNORE INTO slot_runs(account,day,slot) VALUES(?,?,?)", (account, day, slot))
+    c.execute("UPDATE slot_runs SET attempts=attempts+1 WHERE account=? AND day=? AND slot=?", (account, day, slot))
+    c.commit()
 
+def slot_done(account, day, slot):
+    c = conn(); c.execute("UPDATE slot_runs SET done=1 WHERE account=? AND day=? AND slot=?", (account, day, slot)); c.commit()
+
+# ---- stats
 def summary(account):
     c = conn()
     n = c.execute("SELECT COUNT(*) n FROM posts WHERE status='posted' AND account=?", (account,)).fetchone()["n"]
     last = c.execute("SELECT MAX(posted_at) d FROM posts WHERE status='posted' AND account=?", (account,)).fetchone()["d"]
     return n, last
 
+def next_series_no(account, category, ctype=None):
+    """#N on the image: posts already made in this category (or content type), plus one."""
+    col, val = ("ctype", ctype) if ctype else ("category", category)
+    n = conn().execute(f"SELECT COUNT(*) n FROM posts WHERE account=? AND {col}=? AND status!='rejected'",
+                       (account, val)).fetchone()["n"]
+    return n + 1
+
 def needs_metrics():
     return conn().execute("""SELECT id, ig_media_id, account FROM posts WHERE status='posted' AND ig_media_id IS NOT NULL
-        AND metrics_at IS NULL AND posted_at <= date('now', '-1 day')""").fetchall()
+        AND ig_media_id!='manual' AND metrics_at IS NULL AND posted_at <= date('now', '-1 day')""").fetchall()
 
 def save_metrics(row_id, m):
     c = conn()
@@ -79,6 +103,11 @@ def save_metrics(row_id, m):
               (m.get("reach", 0), m.get("likes", 0), m.get("comments", 0), m.get("saved", 0),
                m.get("shares", 0), time.strftime("%Y-%m-%d"), row_id))
     c.commit()
+
+def report(days=30):
+    return conn().execute("""SELECT account, ctype, kind, template, COUNT(*) n, AVG(reach) reach, AVG(likes) likes, AVG(saves) saves
+        FROM posts WHERE status='posted' AND reach IS NOT NULL AND posted_at >= date('now', ?)
+        GROUP BY account, ctype, kind ORDER BY reach DESC""", (f"-{days} day",)).fetchall()
 
 def keyword_weights(account, max_bonus=5.0):
     """Keywords from this account's above-average-reach posts get a ranking bonus."""
@@ -92,8 +121,6 @@ def keyword_weights(account, max_bonus=5.0):
             acc.setdefault(k, []).append(r["reach"])
     return {k: max_bonus * min(1, (sum(v) / len(v) - avg) / max(avg, 1)) for k, v in acc.items() if sum(v) / len(v) > avg}
 
-def next_series_no(account, category):
-    """#N shown on the image: how many posts this account already has in this category, plus one."""
-    n = conn().execute("SELECT COUNT(*) n FROM posts WHERE account=? AND category=? AND status!='rejected'",
-                       (account, category)).fetchone()["n"]
-    return n + 1
+def fingerprints(account, ctype):
+    return [r["fingerprint"] or "" for r in conn().execute(
+        "SELECT fingerprint FROM posts WHERE account=? AND ctype=? AND status!='rejected'", (account, ctype))]
