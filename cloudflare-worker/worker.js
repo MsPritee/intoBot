@@ -278,6 +278,11 @@ async function runsReport(env) {
 }
 
 async function runDetail(env, run) {
+  if (run.conclusion === "action_required") {     // GitHub parked the run: nothing executed, so there is no log and no error
+    return say(env, `⏸ Run #${run.run_number} is NOT running: GitHub is waiting for you to approve it.\n` +
+      `1) Open ${run.html_url}\n2) Click the yellow "Approve and run" button (or, on a forked repo, "I understand my workflows, go ahead and enable them" in the Actions tab).\n` +
+      `If there is no button: https://github.com/${env.GH_REPO}/settings/actions - allow all actions and workflows.`);
+  }
   const jr = await fetch(run.jobs_url, { headers: ghHeaders(env) });
   const job = jr.ok ? ((await jr.json()).jobs || [])[0] : null;
   let text = `Run #${run.run_number} (${run.event}): ${run.status}${run.conclusion ? "/" + run.conclusion : ""}`;
