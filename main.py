@@ -238,4 +238,12 @@ def main(cmd, arg):
         sys.exit(1)
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "status", sys.argv[2] if len(sys.argv) > 2 else "")
+    _cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    try:
+        main(_cmd, sys.argv[2] if len(sys.argv) > 2 else "")
+    except SystemExit:
+        raise
+    except Exception as e:                       # info commands (status, voicetest, report...) used to fail silently
+        traceback.print_exc()
+        notify.send(f"❌ '{_cmd}' failed:\n{type(e).__name__}: {str(e)[:900]}")
+        sys.exit(1)
