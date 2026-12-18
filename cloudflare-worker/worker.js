@@ -21,7 +21,8 @@ const HELP = `🤖 Instagram Studio
 /reel [channel] - make a reel now · /reeldry [channel] - test render
 /approve /discard /next /posted [channel]
 /status · /report · /health · /templates [channel] · /insights
-/voicetest - hear the maths-video voices`;
+/voicetest - hear the maths-video voices
+/runs - last GitHub runs, which step failed, log tail`;
 
 export default {
   async fetch(request, env) {
@@ -75,7 +76,7 @@ async function dispatch(env, inputs) {
   return false;
 }
 async function run(env, inputs, okText) {
-  if (await dispatch(env, inputs)) return say(env, `⏳ ${okText}`);
+  if (await dispatch(env, inputs)) return say(env, `⏳ ${okText}\n(Kuch na aaye to /runs bhejo)`);
   const tok = env.GH_PAT ? `${env.GH_PAT.slice(0, 4)}… (${env.GH_PAT.length} chars)` : "MISSING";
   return say(env, `❌ Could not start the workflow.\n${lastError}\nrepo: ${env.GH_REPO} | branch: ${env.GH_BRANCH || "main"} | GH_PAT: ${tok}`);
 }
@@ -241,6 +242,7 @@ async function handle(update, env) {
     case "/report": return run(env, { action: "report" }, "Building the report…");
     case "/health": return run(env, { action: "health" }, "Checking tokens…");
     case "/templates": return run(env, { action: "templates", account: acct }, "Rendering style previews…");
+    case "/runs": return runsReport(env);
     case "/voicetest": return run(env, { action: "voicetest" }, "Voice samples coming (1–2 min)…");
     case "/insights": return run(env, { action: "insights" }, "Collecting insights…");
     default: return say(env, "Unknown command. Try /help");
@@ -259,4 +261,37 @@ async function proxyMedia(url, request, env) {
   const h = new Headers({ "Content-Type": name.endsWith(".mp4") ? "video/mp4" : "image/jpeg", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300" });
   for (const k of ["content-length", "content-range"]) if (up.headers.get(k)) h.set(k, up.headers.get(k));
   return new Response(request.method === "HEAD" ? null : up.body, { status: up.status, headers: h });
+}
+
+// ---------------------------------------------------------------- /runs: see what GitHub actually did
+const RUN_ICON = { success: "✅", failure: "❌", cancelled: "⚪", skipped: "⚪", timed_out: "⏱" };
+const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
+async function runsReport(env) {
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/runs?per_page=6`, { headers: ghHeaders(env) });
+  if (!r.ok) return say(env, `Could not read the runs: GitHub ${r.status}. Check GH_PAT and GH_REPO.`);
+  const runs = (await r.json()).workflow_runs || [];
+  if (!runs.length) return say(env, "No workflow runs yet. Is GitHub Actions enabled for this repo (Actions tab)?");
+  const mark = (x) => x.status === "completed" ? (RUN_ICON[x.conclusion] || "•") : x.status === "in_progress" ? "🔄" : "⏳";
+  await say(env, "🧾 Last runs\n" + runs.map((x) => `${mark(x)} #${x.run_number} ${x.name} · ${x.event} · ${x.status === "completed" ? x.conclusion : x.status} · ${ago(x.created_at)}`).join("\n"));
+  return runDetail(env, runs.find((x) => x.event === "workflow_dispatch") || runs[0]);
+}
+
+async function runDetail(env, run) {
+  const jr = await fetch(run.jobs_url, { headers: ghHeaders(env) });
+  const job = jr.ok ? ((await jr.json()).jobs || [])[0] : null;
+  let text = `Run #${run.run_number} (${run.event}): ${run.status}${run.conclusion ? "/" + run.conclusion : ""}`;
+  if (!job) return say(env, `${text}\nNo job started yet - GitHub may still be queueing it (another run in front?).\n${run.html_url}`);
+  const steps = job.steps || [];
+  const bad = steps.find((s) => s.conclusion === "failure"), cur = steps.find((s) => s.status === "in_progress");
+  if (bad) text += `\n❌ failed step: ${bad.name}`; else if (cur) text += `\n🔄 running now: ${cur.name}`;
+  text += `\n${run.html_url}`;
+  if (bad) {
+    const lg = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/jobs/${job.id}/logs`, { headers: ghHeaders(env) });
+    if (lg.ok) {
+      const tail = (await lg.text()).split("\n").map((l) => l.replace(/^\S+Z /, "")).filter((l) => l.trim()).slice(-25).join("\n");
+      text += "\n\n" + tail.slice(-1500);
+    }
+  }
+  return say(env, text);
 }

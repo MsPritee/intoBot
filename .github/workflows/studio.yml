@@ -43,6 +43,11 @@ jobs:
       - run: pip install -r requirements.txt
       - id: plan
         run: python main.py plan          # decides whether this run needs Node + FFmpeg (reels only)
+      - name: Install FFmpeg and fonts
+        if: steps.plan.outputs.ffmpeg == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji
       - uses: actions/setup-node@v4
         if: steps.plan.outputs.render == 'true'
         with: { node-version: "20" }
@@ -51,12 +56,9 @@ jobs:
         with:
           path: ~/.cache/puppeteer
           key: puppeteer-${{ hashFiles('video/package.json') }}
-      - name: Install FFmpeg, fonts, Puppeteer
+      - name: Install Puppeteer (browser for the video frames)
         if: steps.plan.outputs.render == 'true'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji
-          npm install --prefix video --no-audit --no-fund
+        run: npm install --prefix video --no-audit --no-fund
       - run: python main.py "$ACTION" "$ACCOUNT"
       - run: python main.py insights
         if: github.event_name == 'schedule'

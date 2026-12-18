@@ -107,11 +107,18 @@ def needs_render(accounts):
         return any(s["format"] == "reel" for _, _, s, _, _ in due_slots(accounts))
     if action in ("make", "run", "dry-run"):
         return any(default_target(accounts[k], env("TYPE"), fmt)[1] == "reel" for k in resolve("all" if arg == "auto" else arg, accounts, quiet=True))
-    if action == "voicetest":
-        return True                                      # needs FFmpeg to convert the samples
-    if action in ("next", "restyle", "music"):
+    if action in ("next", "restyle"):
         return any((studio.load_pending(k) or {}).get("format") == "reel" for k in resolve(arg, accounts, True, quiet=True))
     return False
+
+def needs_ffmpeg(accounts):
+    """FFmpeg alone (no Node): voice samples and music swaps. Every rendering run needs it too."""
+    action = env("ACTION") or "due"
+    if action == "voicetest":
+        return True
+    if action == "music":
+        return any((studio.load_pending(k) or {}).get("format") == "reel" for k in resolve(env("ACCOUNT") or "auto", accounts, True, quiet=True))
+    return needs_render(accounts)
 
 # ------------------------------------------------------------------ info commands
 def status(accounts):
@@ -194,7 +201,7 @@ def main(cmd, arg):
     studio.migrate_legacy(accounts)
     cmd = {"run": "make"}.get(cmd, cmd)
     if cmd == "plan":
-        out = "render=" + ("true" if needs_render(accounts) else "false")
+        out = f"render={str(needs_render(accounts)).lower()}\nffmpeg={str(needs_ffmpeg(accounts)).lower()}"
         print(out)
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as f:
