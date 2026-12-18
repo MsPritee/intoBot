@@ -31,33 +31,39 @@ def _to_wav_bytes(data):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(data)
     return buf.getvalue()
 
+def _err(r):
+    try:
+        return r.json()["error"]["message"][:220]
+    except Exception:
+        return r.text[:220]
+
 def _gemini(text, voice, style):
-    last = None
+    """Tries each model with the new and the old request shape. Every failure is remembered and reported in full."""
+    problems = []
     for model in MODELS:
         for schema in ("new", "old"):                     # 'old' = pre-3.8 request shape, used only if the new one is refused
-            for attempt in range(4):
+            for attempt in range(3):
                 try:
                     r = requests.post(f"{API}/models/{model}:generateContent", headers=_headers(),
                                       json=_body(text, voice, style, schema), timeout=(10, 90))
                 except (requests.Timeout, requests.ConnectionError) as e:
-                    last = f"{model}: {type(e).__name__}"; time.sleep(3 * (attempt + 1)); continue
-                if r.status_code in (429, 500, 502, 503, 504):
-                    last = f"{model}: HTTP {r.status_code}"; time.sleep(min(60, 6 * 2 ** attempt)); continue
-                if r.status_code == 404:
-                    last = f"{model}: not found"; break
-                if r.status_code == 400:
-                    last = f"{model}/{schema}: HTTP 400 {r.text[:200]}"; break           # try the other schema / next model
-                r.raise_for_status()
-                try:
-                    part = r.json()["candidates"][0]["content"]["parts"][0]
-                    return _to_wav_bytes(base64.b64decode((part.get("inlineData") or part["inline_data"])["data"]))
-                except (KeyError, IndexError, ValueError) as e:
-                    last = f"{model}: unexpected answer ({e})"; break
-            else:
-                continue
-            if last and ("404" in last or "not found" in last):
-                break
-    raise RuntimeError(f"Gemini TTS failed: {last}")
+                    problems.append(f"{model}: {type(e).__name__}"); time.sleep(3 * (attempt + 1)); continue
+                if r.ok:
+                    try:
+                        part = r.json()["candidates"][0]["content"]["parts"][0]
+                        return _to_wav_bytes(base64.b64decode((part.get("inlineData") or part["inline_data"])["data"]))
+                    except (KeyError, IndexError, ValueError) as e:
+                        problems.append(f"{model}: unexpected answer ({e}) {r.text[:120]}"); break
+                if r.status_code == 429:
+                    if "limit: 0" in r.text or "RESOURCE_EXHAUSTED" in r.text and "billing" in r.text.lower():
+                        raise RuntimeError(f"Gemini TTS quota is 0 for this API key ({model}). The free tier may not include TTS - "
+                                           f"enable billing for the key's project in Google AI Studio. Details: {_err(r)}")
+                    problems.append(f"{model}: 429 rate limit - {_err(r)}"); time.sleep(min(30, 8 * (attempt + 1))); continue
+                if r.status_code >= 500:
+                    problems.append(f"{model}: HTTP {r.status_code}"); time.sleep(4 * (attempt + 1)); continue
+                problems.append(f"{model}/{schema}: HTTP {r.status_code} - {_err(r)}")
+                break                                       # 400/403/404: retrying the same request will not help
+    raise RuntimeError("Gemini TTS failed. What each attempt said:\n" + "\n".join(dict.fromkeys(problems[-8:])))
 
 def _fake(text):
     """Offline stand-in: a soft tone per word (length follows the text), so timing code can be tested without internet."""
