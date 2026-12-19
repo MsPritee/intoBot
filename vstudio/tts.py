@@ -1,9 +1,10 @@
 """Voice-over. Providers: 'gemini' (Gemini 3.8 TTS, same API key) and 'fake' (offline test voice: tones, no speech).
 Every clip is cached, trimmed of silence and normalised to 24 kHz mono 16-bit WAV."""
-import array, base64, hashlib, io, math, os, subprocess, time, wave
+import array, asyncio, base64, hashlib, io, math, os, re, subprocess, tempfile, time, wave
 from pathlib import Path
 import requests
 import config
+from . import devanagari
 
 API = "https://generativelanguage.googleapis.com/v1beta"
 MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
@@ -11,7 +12,16 @@ RATE = 24000
 CACHE = config.VIDEOS / "_tts"
 DEFAULT_STYLE = ("Friendly, energetic Indian maths teacher speaking natural Hinglish at a clear, medium pace; "
                  "a little excited when revealing an answer")
-VOICES_TO_TRY = ["Puck", "Charon", "Fenrir", "Kore", "Aoede", "Sulafat"]
+VOICES_TO_TRY = ["Puck", "Charon", "Fenrir", "Kore", "Aoede", "Sulafat"]          # Gemini voices
+EDGE_VOICES = ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]                           # Microsoft Edge voices: free, no key
+DEFAULT_CHAIN = "edge,gemini"                                                        # first one that works wins
+
+def chain(spec=None):
+    """'edge,gemini' -> ['edge', 'gemini']. The TTS_PROVIDER environment variable wins (handy for tests)."""
+    return [p.strip() for p in (os.environ.get("TTS_PROVIDER") or spec or DEFAULT_CHAIN).split(",") if p.strip()]
+
+def default_voices(provider):
+    return {"edge": EDGE_VOICES, "gemini": VOICES_TO_TRY}.get(provider, ["default"])
 
 def _headers():
     return {"x-goog-api-key": config.GEMINI_API_KEY}
@@ -55,15 +65,38 @@ def _gemini(text, voice, style):
                     except (KeyError, IndexError, ValueError) as e:
                         problems.append(f"{model}: unexpected answer ({e}) {r.text[:120]}"); break
                 if r.status_code == 429:
-                    if "limit: 0" in r.text or "RESOURCE_EXHAUSTED" in r.text and "billing" in r.text.lower():
-                        raise RuntimeError(f"Gemini TTS quota is 0 for this API key ({model}). The free tier may not include TTS - "
-                                           f"enable billing for the key's project in Google AI Studio. Details: {_err(r)}")
-                    problems.append(f"{model}: 429 rate limit - {_err(r)}"); time.sleep(min(30, 8 * (attempt + 1))); continue
+                    body = r.text
+                    if "limit: 0" in body or "PerDay" in body or "per day" in body.lower():
+                        raise RuntimeError(f"Gemini TTS: the free daily limit is used up ({model}). Use the free 'edge' voice instead "
+                                           f"(accounts.json -> video.tts = \"edge,gemini\"). Details: {_err(r)}")
+                    m = re.search(r'"retryDelay":\s*"(\d+)', body)                     # per-minute limit: Google says how long to wait
+                    wait = min(70, int(m.group(1)) + 2) if m else min(30, 8 * (attempt + 1))
+                    problems.append(f"{model}: 429 rate limit, waited {wait}s - {_err(r)}"); time.sleep(wait); continue
                 if r.status_code >= 500:
                     problems.append(f"{model}: HTTP {r.status_code}"); time.sleep(4 * (attempt + 1)); continue
                 problems.append(f"{model}/{schema}: HTTP {r.status_code} - {_err(r)}")
                 break                                       # 400/403/404: retrying the same request will not help
     raise RuntimeError("Gemini TTS failed. What each attempt said:\n" + "\n".join(dict.fromkeys(problems[-8:])))
+
+def _edge(text, voice, rate="+0%"):
+    """Microsoft Edge neural voice (pip install edge-tts). Free, no key. Returns MP3 bytes."""
+    import edge_tts
+    async def go(path):
+        await edge_tts.Communicate(text, voice, rate=rate).save(path)
+    last = None
+    for attempt in range(4):
+        fd, path = tempfile.mkstemp(suffix=".mp3"); os.close(fd)
+        try:
+            asyncio.run(go(path))
+            data = open(path, "rb").read()
+            if len(data) < 1500:
+                raise RuntimeError("empty audio")
+            return data
+        except Exception as e:
+            last = e; time.sleep(2 * (attempt + 1))
+        finally:
+            if os.path.exists(path): os.unlink(path)
+    raise RuntimeError(f"Edge TTS failed ({voice}): {type(last).__name__}: {last}")
 
 def _fake(text):
     """Offline stand-in: a soft tone per word (length follows the text), so timing code can be tested without internet."""
@@ -98,19 +131,34 @@ def duration(path):
     with wave.open(str(path)) as w:
         return w.getnframes() / w.getframerate()
 
-def synth(text, voice="Puck", style=DEFAULT_STYLE, provider=None, delay=0.4):
-    """-> (wav path, seconds). Cached by text+voice+style+provider."""
-    provider = os.environ.get("TTS_PROVIDER") or provider or "gemini"     # the env var wins (handy for offline tests)
+def _voice_for(provider, voice, voices):
+    if voices and voices.get(provider):
+        return voices[provider]
+    if provider == "edge":
+        return voice if voice and "-" in voice else EDGE_VOICES[0]          # a Gemini name like 'Puck' means nothing to Edge
+    return voice if voice and "-" not in voice else VOICES_TO_TRY[0]
+
+def synth(text, voice="Puck", style=DEFAULT_STYLE, provider=None, delay=0.4, voices=None, rate="+0%"):
+    """-> (wav path, seconds). `provider` may be a chain like 'edge,gemini'. Cached by text+voice+provider."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(f"{provider}|{MODELS[0]}|{voice}|{style}|{text}".encode()).hexdigest()[:16]
-    out = CACHE / f"{key}.wav"
-    if not out.exists():
-        raw = CACHE / f"{key}.raw.wav"
-        raw.write_bytes(_fake(text) if provider == "fake" else _gemini(text, voice, style))
-        normalise(raw, out); raw.unlink()
-        if provider != "fake":
-            time.sleep(delay)                              # be gentle with the free-tier rate limit
-    d = duration(out)
-    if d < 0.3:
-        raise RuntimeError(f"TTS returned an almost empty clip for: {text[:50]}")
-    return out, d
+    errors = []
+    for p in chain(provider):
+        v = _voice_for(p, voice, voices)
+        spoken = devanagari.convert(text) if p == "edge" else text            # Hindi voices want Devanagari
+        key = hashlib.sha1(f"{p}|{v}|{rate}|{style if p == 'gemini' else ''}|{spoken}".encode()).hexdigest()[:16]
+        out = CACHE / f"{key}.wav"
+        try:
+            if not out.exists():
+                raw = CACHE / f"{key}.raw"
+                raw.write_bytes(_fake(spoken) if p == "fake" else _edge(spoken, v, rate) if p == "edge" else _gemini(spoken, v, style))
+                normalise(raw, out); raw.unlink()
+                if p == "gemini":
+                    time.sleep(delay)                                         # be gentle with the free-tier rate limit
+            d = duration(out)
+            if d < 0.3:
+                raise RuntimeError(f"almost empty clip for: {text[:50]}")
+            return out, d
+        except Exception as e:
+            errors.append(f"[{p}] {e}")
+            print(f"[tts] {p} failed, trying the next one: {str(e)[:160]}")
+    raise RuntimeError("No voice provider worked:\n" + "\n".join(errors))

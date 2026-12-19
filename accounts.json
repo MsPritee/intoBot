@@ -154,7 +154,9 @@
       "autopost_after_min": 0,
       "video": {
         "voice": "Puck",
-        "tts": "gemini",
+        "tts": "edge,gemini",
+        "edge_voice": "hi-IN-MadhurNeural",
+        "rate": "+0%",
         "examples": 3,
         "sfx": true,
         "style": "Friendly, energetic Indian maths teacher speaking natural Hinglish at a clear, medium pace; a little excited when revealing an answer",

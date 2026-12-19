@@ -152,10 +152,12 @@ def voicetest(accounts):
     style = vcfg.get("style") or tts.DEFAULT_STYLE
     text = narration.spoken_text(narration.speak("Namaste dosto! Aaj ka trick: {a} guna {b}. Left box {left}, right box {right}. Answer {answer}!",
                                                  a=16, b=14, left=22, right=24, answer=224))
-    voices = [v.strip() for v in (env("ARG") or ",".join(tts.VOICES_TO_TRY)).split(",") if v.strip()]
-    notify.send(f"🎙 Voice test: {len(voices)} voices, style: {style[:70]}…\nSunke batao kaunsi voice chahiye (accounts.json → video.voice).")
+    provider = tts.chain(vcfg.get("tts"))[0]
+    voices = [v.strip() for v in (env("ARG") or ",".join(tts.default_voices(provider))).split(",") if v.strip()]
+    key = "edge_voice" if provider == "edge" else "voice"
+    notify.send(f"🎙 Voice test ({provider}): {len(voices)} voices.\nSunke batao kaunsi chahiye (accounts.json → video.{key}).")
     for v in voices:
-        wav, d = tts.synth(text, v, style, vcfg.get("tts"))
+        wav, d = tts.synth(text, v, style, provider, rate=vcfg.get("rate", "+0%"))
         m4a = wav.with_suffix(".m4a")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "128k", str(m4a)], check=True)
         notify.send_audio(m4a, f"{v} ({d:.1f}s)")
