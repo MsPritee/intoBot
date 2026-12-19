@@ -12,10 +12,11 @@ def _hex(rgb):
 def build(plan, rng, copy, vcfg):
     """Storyboard with real voice clips; returns (scenes, total seconds)."""
     scenes = narration.build_storyboard(plan, rng, copy, examples=vcfg.get("examples", 3))
-    voice, style, provider = vcfg.get("voice", "Puck"), vcfg.get("style") or tts.DEFAULT_STYLE, vcfg.get("tts")
+    style, provider = vcfg.get("style") or tts.DEFAULT_STYLE, vcfg.get("tts")
+    voices = {"gemini": vcfg.get("voice", "Puck"), "edge": vcfg.get("edge_voice", tts.EDGE_VOICES[0])}
     for sc in scenes:
         for b in sc["beats"]:
-            b["wav"], b["dur"] = tts.synth(b["text"], voice, style, provider)
+            b["wav"], b["dur"] = tts.synth(b["text"], voices["gemini"], style, provider, voices=voices, rate=vcfg.get("rate", "+0%"))
     return scenes, timeline.assign(scenes)
 
 def _data(scenes, total, acc, cat, series_no, logo, qa_out):
