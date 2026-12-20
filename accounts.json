@@ -155,7 +155,7 @@
       "video": {
         "voice": "Puck",
         "tts": "edge,gemini",
-        "edge_voice": "hi-IN-MadhurNeural",
+        "edge_voice": "hi-IN-SwaraNeural",
         "rate": "+0%",
         "examples": 3,
         "sfx": true,
