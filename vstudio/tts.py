@@ -10,6 +10,7 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
 RATE = 24000
 CACHE = config.VIDEOS / "_tts"
+LAST = {}                                   # provider/voice of the most recent clip (shown in the review message)
 DEFAULT_STYLE = ("Friendly, energetic Indian maths teacher speaking natural Hinglish at a clear, medium pace; "
                  "a little excited when revealing an answer")
 VOICES_TO_TRY = ["Puck", "Charon", "Fenrir", "Kore", "Aoede", "Sulafat"]          # Gemini voices
@@ -157,6 +158,7 @@ def synth(text, voice="Puck", style=DEFAULT_STYLE, provider=None, delay=0.4, voi
             d = duration(out)
             if d < 0.3:
                 raise RuntimeError(f"almost empty clip for: {text[:50]}")
+            LAST.update(provider=p, voice=v)
             return out, d
         except Exception as e:
             errors.append(f"[{p}] {e}")

@@ -68,6 +68,7 @@ def send_review(key, acc, p, files, note=""):
     label = p["label"] + (f" #{p['series_no']}" if p.get("series_no") else "")
     head = (f"👀 [{acc['name']}] {acc['handle']}\n🏷 {label} · {FMT_NAMES[fmt]} · {p.get('template', 'auto')}"
             + (f" · 🎵 {p.get('music_name') or p.get('music', '')}" if fmt == "reel" else "")
+            + (" · 🔇 no voice-over (text reel)" if fmt == "reel" and (p.get("pack") or {}).get("kind") != "math" and not p.get("music_file") else "")
             + (f" · {int(p['pack']['duration'])}s" if (p.get("pack") or {}).get("duration") else "") + f"\n{p['title']}" + (f"\n{note}" if note else ""))
     buttons = review_buttons(key, fmt, p.get("manual", False))
     if fmt == "image":
@@ -199,7 +200,9 @@ def create_math(key, acc, type_key, tcfg, topic, music, from_slot, dry):
     cta = plan["cta"]
     pack = dict(kind="math", title=copy["title"], points=[], outro="", caption_body=copy["caption_body"], hashtags=copy["hashtags"],
                 source="", caption=copy["caption"], duration=res["duration"], answer=cta["answer"])
-    note = ("⚠️ QA: " + "; ".join(f"{lvl}: {m}" for lvl, m in res["qa"])) if res["qa"] else "✅ QA passed"
+    a = res.get("audio") or {"voice": "?", "loudness": None}
+    audio_note = f"🔊 voice: {a['voice']} · loudness {a['loudness']:.0f} dB" if a["loudness"] is not None else "🔇 NO AUDIO TRACK"
+    note = audio_note + "\n" + (("⚠️ QA: " + "; ".join(f"{lvl}: {m}" for lvl, m in res["qa"])) if res["qa"] else "✅ QA passed")
     manual = music == "manual"
     p = dict(format="reel", type=type_key, title=topic["title"], topic={k: topic.get(k, "") for k in ("title", "url", "source", "fingerprint")},
              pack=pack, cat_key=cat_key, label=cat["label"], series_no=series_no, template="auto", music=music, music_name=music_name,

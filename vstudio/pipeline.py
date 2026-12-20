@@ -54,7 +54,8 @@ def make(plan, rng, copy, acc, vcfg, cat, series_no, out_dir, stamp, music=None,
     cover = mp4.with_suffix(".jpg")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "2.3", "-i", str(mp4), "-frames:v", "1", "-q:v", "2", str(cover)], check=True)
     issues = qa.check(mp4, json.loads(qa_file.read_text()) if qa_file.exists() else [])
-    return dict(mp4=mp4, cover=cover, stem=stem, qa=issues, duration=total, scenes=scenes, work=work)
+    audio_info = dict(voice=f"{tts.LAST.get('provider', '?')} {tts.LAST.get('voice', '')}".strip(), loudness=qa.mean_volume(mp4))
+    return dict(audio=audio_info, mp4=mp4, cover=cover, stem=stem, qa=issues, duration=total, scenes=scenes, work=work)
 
 def remix(stem, music, video_in, out_path, total):
     """Swap the music of a finished maths reel: stem (voice+sfx) + new music, video stream copied (no re-render)."""
