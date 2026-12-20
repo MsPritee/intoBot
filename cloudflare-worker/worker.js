@@ -1,10 +1,9 @@
 // Telegram -> GitHub bridge for the Instagram studio bot (v5).
 // Worker settings (Settings > Variables and Secrets):
 //   TELEGRAM_BOT_TOKEN (secret), TELEGRAM_CHAT_ID, WEBHOOK_SECRET (secret),
-//   GH_PAT (secret), GH_REPO ("yourname/yourrepo"), GH_BRANCH ("main")
+//   GH_PAT (secret), GH_REPO ("yourname/yourrepo"), GH_BRANCH ("main"), GH_WORKFLOW (optional, default "post.yml")
 // Also serves /media/<file> (reel videos + images from the repo) with the headers Instagram needs.
 
-const WORKFLOW = "studio.yml";
 const NAME_RE = /^[a-z0-9_]{1,14}$/;
 const FMT = { i: ["image", "🖼 Image"], c: ["carousel", "🎞 Carousel"], r: ["reel", "🎬 Reel"] };
 const FMT_LETTER = { image: "i", carousel: "c", reel: "r" };
@@ -65,7 +64,7 @@ const ghHeaders = (env, accept = "application/vnd.github+json") => ({
 
 let lastError = "";
 async function dispatch(env, inputs) {
-  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+  const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || "post.yml"}/dispatches`, {
     method: "POST", headers: { ...ghHeaders(env), "Content-Type": "application/json" },
     body: JSON.stringify({ ref: env.GH_BRANCH || "main", inputs }),
   });
@@ -273,7 +272,7 @@ async function runsReport(env) {
   const runs = (await r.json()).workflow_runs || [];
   if (!runs.length) return say(env, "No workflow runs yet. Is GitHub Actions enabled for this repo (Actions tab)?");
   const mark = (x) => x.status === "completed" ? (RUN_ICON[x.conclusion] || "•") : x.status === "in_progress" ? "🔄" : "⏳";
-  await say(env, "🧾 Last runs\n" + runs.map((x) => `${mark(x)} #${x.run_number} ${x.name} · ${x.event} · ${x.status === "completed" ? x.conclusion : x.status} · ${ago(x.created_at)}`).join("\n"));
+  await say(env, "🧾 Last runs\n" + runs.map((x) => `${mark(x)} #${x.run_number} ${x.name} (${(x.path || "").split("@")[0].split("/").pop()}) · ${x.event} · ${x.status === "completed" ? x.conclusion : x.status} · ${ago(x.created_at)}`).join("\n"));
   return runDetail(env, runs.find((x) => x.event === "workflow_dispatch") || runs[0]);
 }
 

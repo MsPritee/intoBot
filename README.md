@@ -38,7 +38,7 @@ no music, or "Instagram audio (manual)": the bot sends the reel + caption, you p
 and press "Maine post kar diya".
 
 ## Scheduler
-`studio.yml` runs every 30 minutes (GitHub may delay a tick by 10-30 min). Each tick: posts items you scheduled,
+`.github/workflows/post.yml` (workflow name: Studio) runs every 30 minutes (GitHub may delay a tick by 10-30 min). Each tick: posts items you scheduled,
 auto-posts unanswered slot posts (if enabled), then creates any slot whose time has come. Add a channel = 2 secrets + an entry.
 
 ## Reels need Node + FFmpeg
@@ -57,7 +57,11 @@ karaoke word times) -> `vstudio/audio.py` (voice + sfx + music ducked under the 
   answer in the caption are rejected). If Gemini is down, template copy is used and the video is still made.
 - Every video is reviewed first: QA result, "Answer: ..." as a pinned-comment suggestion, Music / Caption / New topic / Discard buttons.
   A video with a QA *error* is never auto-posted, even when review is off.
-- Voice: `/voicetest` sends the same line in 6 voices; put the one you like in `accounts.json` -> `video.voice`.
+- Voice (free): `video.tts` is a chain, default `"edge,gemini"`: the free Microsoft Edge neural voices first (no key, `pip install edge-tts`),
+  Gemini TTS as the backup. `/voicetest` plays the voices of the first provider; put the one you like in `video.edge_voice`
+  (`hi-IN-MadhurNeural` male, `hi-IN-SwaraNeural` female) or `video.voice` (Gemini). `video.rate` ("+10%") speeds the voice up.
+  Hindi voices get the Hindi words in Devanagari (`vstudio/devanagari.py`); English words stay in Latin. Captions on screen stay Roman.
+  Gemini's free TTS allows only a few requests, so it is only the backup.
 - `video.examples`: 3 (default, ~75 s) or 4 (~85 s). `video.sfx`: tiny pop/ding sounds on every reveal.
 - Offline test (no Gemini voice): `TTS_PROVIDER=fake python main.py dry-run math`.
 - Number pairs already used by a channel are never reused (until all combinations are exhausted).
