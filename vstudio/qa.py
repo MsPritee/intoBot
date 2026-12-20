@@ -8,6 +8,12 @@ def _probe(path):
     v = next(s for s in j["streams"] if s["codec_type"] == "video")
     return float(j["format"]["duration"]), kinds, (v["width"], v["height"])
 
+def mean_volume(path):
+    """Average loudness in dB of the audio track (None when there is no audio)."""
+    vol = subprocess.run(["ffmpeg", "-i", str(path), "-af", "volumedetect", "-vn", "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.search(r"mean_volume:\s*(-?[\d.]+) dB", vol)
+    return float(m.group(1)) if m else None
+
 def check(path, layout_issues=(), min_s=20, max_s=90):
     out = []
     dur, kinds, (w, h) = _probe(path)
