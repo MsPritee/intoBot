@@ -141,6 +141,10 @@ def create(key, acc, type_key, fmt, template="auto", music="auto", custom=None, 
     allowed = acc["types"][type_key]["formats"]
     if fmt not in allowed:
         notify.send(f"[{name}] '{type_key}' cannot be a {fmt}. Allowed: {', '.join(allowed)}"); return False
+    if not dry and config.placeholder_handle(key, acc["handle"]):
+        notify.send(f"🎨 [{name}] ka handle abhi '{acc['handle']}' (sample) hai. Pehle apna branding set karo: handle ka naam aur "
+                    f"video ke background ke initials.", [[("🎨 Set branding", f"b1:{key}")]])
+        return True
     if load_pending(key) and not dry:
         notify.send(f"⏸ [{name}] a post is still waiting for your decision - skipped. Use /approve, /discard or /next."); return True
     topic, tcfg = engines.pick(key, acc, type_key, custom)

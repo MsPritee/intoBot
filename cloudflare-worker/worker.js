@@ -21,6 +21,8 @@ const HELP = `🤖 Instagram Studio
 /approve /discard /next /posted [channel]
 /status · /report · /health · /templates [channel] · /insights
 /voicetest - hear the maths-video voices
+/brand - set handle, background initials, channel name
+/guide - how to use this bot
 /runs - last GitHub runs, which step failed, log tail`;
 
 export default {
@@ -79,16 +81,16 @@ async function run(env, inputs, okText) {
   const tok = env.GH_PAT ? `${env.GH_PAT.slice(0, 4)}… (${env.GH_PAT.length} chars)` : "MISSING";
   return say(env, `❌ Could not start the workflow.\n${lastError}\nrepo: ${env.GH_REPO} | branch: ${env.GH_BRANCH || "main"} | GH_PAT: ${tok}`);
 }
-async function loadAccounts(env) {
+async function loadAccounts(env, includeDisabled = false) {
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/accounts.json?ref=${env.GH_BRANCH || "main"}`,
     { headers: ghHeaders(env, "application/vnd.github.raw+json") });
   if (!r.ok) throw new Error(`accounts.json: GitHub ${r.status}`);
   const doc = JSON.parse(await r.text());
   const out = {};
   for (const [k, a] of Object.entries(doc.accounts || {})) {
-    if (a.enabled === false) continue;
+    if (a.enabled === false && !includeDisabled) continue;
     const types = a.types && Object.keys(a.types).length ? a.types : { news: { label: "News" } };
-    out[k] = { name: a.name || k, types: Object.fromEntries(Object.entries(types).map(([tk, t]) =>
+    out[k] = { name: a.name || k, handle: a.handle || `@${k}`, initials: a.initials || "", types: Object.fromEntries(Object.entries(types).map(([tk, t]) =>
       [tk, { label: t.label || tk, formats: t.formats || ["image", "carousel", "reel"] }])) };
   }
   return out;
@@ -207,11 +209,14 @@ async function handle(update, env) {
     const q = update.callback_query;
     if (String(q.message?.chat?.id) !== String(env.TELEGRAM_CHAT_ID)) return;   // owner only
     const data = q.data || "";
+    if (/^b[01hinp](:|$)/.test(data)) { await tg(env, "answerCallbackQuery", { callback_query_id: q.id }); return onBrand(env, q, data); }
     if (/^w[0-9tg]/.test(data)) { await tg(env, "answerCallbackQuery", { callback_query_id: q.id }); return onWizard(env, q, data); }
     return onReview(env, q, data);
   }
   const m = update.message;
   if (!m || !m.text || String(m.chat.id) !== String(env.TELEGRAM_CHAT_ID)) return;
+  const ref = ((m.reply_to_message && m.reply_to_message.text) || "").match(/\(ref: brand-(handle|initials|name)-([a-z0-9_]{1,14})\)/);
+  if (ref && !m.text.startsWith("/")) return onBrandReply(env, ref[1], ref[2], m.text);     // an answer to one of the bot's questions
   const parts = m.text.trim().split(/\s+/);
   const cmd = parts[0].split("@")[0].toLowerCase();
   const arg = (parts[1] || "").toLowerCase();
@@ -241,6 +246,8 @@ async function handle(update, env) {
     case "/report": return run(env, { action: "report" }, "Building the report…");
     case "/health": return run(env, { action: "health" }, "Checking tokens…");
     case "/templates": return run(env, { action: "templates", account: acct }, "Rendering style previews…");
+    case "/brand": return arg && arg !== "all" ? showBrandMenu(env, null, arg) : showBrandChannels(env, null);
+    case "/guide": return sendGuide(env);
     case "/runs": return runsReport(env);
     case "/voicetest": return run(env, { action: "voicetest" }, "Voice samples coming (1–2 min)…");
     case "/insights": return run(env, { action: "insights" }, "Collecting insights…");
@@ -299,3 +306,92 @@ async function runDetail(env, run) {
   }
   return say(env, text);
 }
+
+// ---------------------------------------------------------------- branding: the bot asks, you answer
+const CLEAN = {
+  handle: (v) => { v = "@" + v.trim().replace(/^@+/, ""); return /^@[A-Za-z0-9._]{2,30}$/.test(v) ? v : null; },
+  initials: (v) => { v = v.replace(/\s+/g, "").toUpperCase(); return /^[\p{L}\p{N}_&+π]{1,3}$/u.test(v) ? v : null; },
+  name: (v) => { v = v.trim().replace(/\s+/g, " "); return v.length >= 2 && v.length <= 30 ? v : null; },
+};
+const HINT = { handle: "letters, numbers, . ya _ (jaise @mathmagic)", initials: "1 se 3 akshar (jaise MM)", name: "2 se 30 akshar (jaise Math Magic)" };
+
+async function loadBrand(env) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/data/brand.json?ref=${env.GH_BRANCH || "main"}`, { headers: ghHeaders(env, "application/vnd.github.raw+json") });
+    return r.ok ? JSON.parse(await r.text()) : {};
+  } catch (e) { return {}; }
+}
+async function brandOf(env, acct) {
+  const a = (await loadAccounts(env, true))[acct];
+  if (!a) return null;
+  const b = (await loadBrand(env))[acct] || {};
+  const name = b.name || a.name, handle = b.handle || a.handle;
+  return { name, handle, initials: b.initials || a.initials || name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+           sample: /^@your\w*handle$/i.test(handle) || handle.toLowerCase() === `@${acct}` };
+}
+async function showBrandChannels(env, q) {
+  const accs = await loadAccounts(env, true);
+  return show(env, q, "🎨 Kis channel ka branding set karna hai?", chunk(Object.entries(accs).map(([k, a]) => [`🎨 ${a.name}`, `b1:${k}`]), 2));
+}
+async function showBrandMenu(env, q, acct) {
+  const b = await brandOf(env, acct);
+  if (!b) return show(env, q, `Unknown channel '${acct}'.`, [[["↩ Back", "b0"]]]);
+  const text = `🎨 Branding · ${b.name}\nHandle: ${b.handle}${b.sample ? "  ⚠️ sample - apna daalo" : ""}\nBackground initials: ${b.initials}\nChannel name: ${b.name}`;
+  return show(env, q, text, [[["✏️ Handle", `bh:${acct}`], ["🔤 Initials", `bi:${acct}`]], [["📛 Channel name", `bn:${acct}`], ["👁 Preview", `bp:${acct}`]], [["↩ Back", "b0"]]]);
+}
+async function askBrand(env, field, acct) {
+  const b = await brandOf(env, acct);
+  const ask = {
+    handle: `✏️ [${b.name}] Instagram handle likho (is message ko REPLY karo).\nYe videos aur posts mein dikhega.\nAbhi: ${b.handle}`,
+    initials: `🔤 [${b.name}] Video ke background mein jo initials dikhane hain wo likho (is message ko REPLY karo).\n${HINT.initials}\nAbhi: ${b.initials}`,
+    name: `📛 [${b.name}] Channel ka naam likho (is message ko REPLY karo). Ye upar pill mein dikhega.\nAbhi: ${b.name}`,
+  }[field];
+  return tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text: `${ask}\n\n(ref: brand-${field}-${acct})`,
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: { handle: "@mathmagic", initials: "MM", name: "Math Magic" }[field] } });
+}
+async function onBrand(env, q, data) {
+  const [verb, acct] = data.split(":");
+  if (verb === "b0") return showBrandChannels(env, q);
+  if (!NAME_RE.test(acct || "")) return;
+  if (verb === "b1") return showBrandMenu(env, q, acct);
+  if (verb === "bp") return run(env, { action: "brand", account: acct, arg: "preview" }, "Preview bana raha hoon…");
+  return askBrand(env, { bh: "handle", bi: "initials", bn: "name" }[verb], acct);
+}
+async function onBrandReply(env, field, acct, text) {
+  const value = CLEAN[field](text);
+  if (!value) {
+    await say(env, `❌ '${text.slice(0, 40)}' chalega nahi. ${field}: ${HINT[field]}. Dobara likho:`);
+    return askBrand(env, field, acct);
+  }
+  return run(env, { action: "brand", account: acct, arg: `${field}=${value}` }, `${field} = ${value} save ho raha hai (preview aayega)…`);
+}
+
+// ---------------------------------------------------------------- /guide
+const GUIDE_1 = `📘 BOT GUIDE (1/2)
+
+1) Roz apne aap
+accounts.json ke schedule ke hisaab se bot post/reel banata hai → Telegram par preview aata hai → tum ✅ dabate ho → Instagram par jata hai. (review: true ho to bina tumhare OK ke kuch post nahi hota)
+
+2) Abhi koi post chahiye? (urgent)
+/post → channel → type → format → style → music → 🚀 Generate
+Ya seedha: /now <channel>
+Apna topic: /topic <channel> <type> <image|carousel|reel> <topic>
+
+3) Preview ke neeche buttons
+✅ Post now · 🕘 Schedule (1h / aaj 8 PM / kal 9 AM) · ✏️ Caption (chhota/funny/dobara) · 🎨 Style · 🎵 Music · 🔄 New topic · 🗑 Discard
+
+4) Branding (pehli baar zaroor)
+/brand → channel → Handle / Initials / Channel name. Bot khud puchta hai, tum reply karte ho. Sample handle (@your...) par bot post banata hi nahi.`;
+const GUIDE_2 = `📘 BOT GUIDE (2/2)
+
+Maths reel: /reeldry math (test, kuch save nahi) · /post → Math Magic → Maths Trick → Reel
+Awaaz chunna: /voicetest, phir accounts.json → video.edge_voice
+Music: assets/music/<mood>/ folders mein royalty-free tracks. Instagram ka apna audio bot nahi laga sakta: wizard mein "📱 Instagram audio (manual)" chuno, video phone se post karo, phir "Maine post kar diya" dabao.
+
+Dekhna: /status (channels, pending) · /report (kya chal raha) · /health (tokens) · /templates (styles)
+Kuch na aaye / atka lage: /runs (kaunsa step fail hua)
+Naya channel: GitHub secrets (IG_USER_ID_X, IG_TOKEN_X) + accounts.json entry + /brand
+Pehle mahine: review: true rakho aur har post khud dekho.
+
+Poori guide: repo ki GUIDE.md`;
+async function sendGuide(env) { await say(env, GUIDE_1); return say(env, GUIDE_2); }

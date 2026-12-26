@@ -28,7 +28,7 @@ def _data(scenes, total, acc, cat, series_no, logo, qa_out):
                                            tokens=[dict(t=t["t"], s_t=t["s_t"], e_t=t["e_t"]) for t in b["tokens"]]) for b in sc["beats"]]))
     qa_times = [b["end"] - 0.15 for sc in scenes for b in sc["beats"]] + [(sc["start"] + sc["end"]) / 2 for sc in scenes]
     font = config.ROOT / "assets" / "font-bold.ttf"
-    return dict(fps=int(os.environ.get("REEL_FPS", 30)), duration=total, handle=acc["handle"], name=acc["name"],
+    return dict(fps=int(os.environ.get("REEL_FPS", 30)), duration=total, handle=acc["handle"], name=acc["name"], initials=acc.get("initials"),
                 label=cat["label"] + (f"  #{series_no}" if series_no else ""), c1=_hex(cat["c1"]), c2=_hex(cat["c2"]),
                 font=font.as_uri() if font.exists() else None, scenes=out_scenes, no_audio=True,
                 qa_out=str(qa_out), qa_times=sorted(qa_times))

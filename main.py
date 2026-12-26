@@ -2,13 +2,13 @@
 Extra inputs are read from the environment: TYPE FORMAT TEMPLATE MUSIC TOPIC ARG
 create : make (alias run) | dry-run | due (scheduler tick)
 review : approve | discard | next | schedule | caption | restyle | music | posted
-other  : status | templates | insights | report | health | voicetest | plan"""
-import os, sys, time, traceback
+other  : status | templates | insights | report | health | voicetest | brand | plan"""
+import json, os, sys, time, traceback
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import requests
 import config, db, studio, notify, publish, categories, image_gen
-from vstudio import tts, narration
+from vstudio import tts, narration, brand as vbrand
 
 def env(name):
     return os.environ.get(name, "").strip()
@@ -128,7 +128,7 @@ def status(accounts):
         p = studio.load_pending(key)
         pend = "no" if not p else f"YES ({p['format']}" + (f", scheduled {p['publish_at'][:16]}Z" if p.get("publish_at") else "") + ")"
         slots = ", ".join(f"{s['at']} {s['type']}/{s['format']}" for s in acc["schedule"])
-        lines.append(f"{'🟢' if acc['enabled'] else '⚪'} {key} ({acc['name']}) {acc['handle']}\n   pending: {pend} | posted: {n} | last: {last or '-'}\n   daily: {slots}")
+        lines.append(f"{'🟢' if acc['enabled'] else '⚪'} {key} ({acc['name']}) {acc['handle']}{' ⚠️ sample handle: /brand' if config.placeholder_handle(key, acc['handle']) else ''}\n   pending: {pend} | posted: {n} | last: {last or '-'}\n   daily: {slots}")
     notify.send("\n".join(lines)); print("\n".join(lines))
 
 def preview_templates(accounts, arg):
@@ -161,6 +161,36 @@ def voicetest(accounts):
         m4a = wav.with_suffix(".m4a")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "128k", str(m4a)], check=True)
         notify.send_audio(m4a, f"{v} ({d:.1f}s)")
+
+RULES = {"handle": "letters, numbers, . or _ (2-30), like @mathmagic", "initials": "1 to 3 letters/numbers, like MM",
+         "name": "2 to 30 characters, like Math Magic"}
+
+def brand_preview(key, acc):
+    cat = categories.get("math")
+    img = image_gen.render("Aapka Title Yahan Aayega", ["Channel ka naam upar pill mein dikhta hai", "Handle neeche wali bar mein dikhta hai",
+                           "Series ka number badge mein"], "", config.IMAGES / "previews" / f"brand-{key}.jpg", name=acc["name"],
+                           handle=acc["handle"], category=cat, series_no=1, logo=studio.logo_for(key))
+    notify.send_photo(img, f"🖼 Post ka look\nHandle: {acc['handle']}\nChannel name: {acc['name']}")
+    mock = vbrand.video_mock(acc, cat, config.IMAGES / "previews" / f"brand-{key}-video.jpg")
+    notify.send_photo(mock, f"🎬 Video ka look\nBackground initials: {acc['initials']}\nHandle: top-left aur last screen par")
+
+def set_brand(key, acc, arg):
+    """ARG = 'handle=@x' | 'initials=MM' | 'name=Math Magic' | 'preview'."""
+    field, _, value = (arg or "preview").partition("=")
+    if field in config.BRAND_FIELDS:
+        clean = config.clean_brand(field, value)
+        if not clean:
+            notify.send(f"❌ '{value}' chalega nahi. {field}: {RULES[field]}"); return
+        data = config.brand_overrides(); data.setdefault(key, {})[field] = clean
+        config.BRAND_PATH.parent.mkdir(exist_ok=True)
+        config.BRAND_PATH.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        acc[field] = clean
+        notify.send(f"✅ [{key}] {field} = {clean}")
+    elif field != "preview":
+        notify.send(f"Unknown branding field '{field}'. Use handle, initials ya name."); return
+    if config.placeholder_handle(key, acc["handle"]):
+        notify.send(f"⚠️ [{key}] handle abhi sample hai ({acc['handle']}). /brand se apna handle set karo, warna video nahi banegi.")
+    brand_preview(key, acc)
 
 def collect_insights(accounts):
     for r in db.needs_metrics():
@@ -214,6 +244,13 @@ def main(cmd, arg):
     if cmd == "insights":  return collect_insights(accounts)
     if cmd == "report":    return report()
     if cmd == "voicetest": return voicetest(accounts)
+    if cmd == "brand":
+        keys = resolve("all" if (arg or "auto") == "auto" else arg, accounts)
+        if "=" in env("ARG") and (arg or "auto") in ("auto", "all"):          # a value is always for ONE named channel
+            return notify.send("Kaunsa channel? /brand bhejo aur channel chuno.")
+        for key in keys:
+            set_brand(key, accounts[key], env("ARG"))
+        return
     if cmd == "health":    return health(accounts)
     if cmd == "due":
         if run_due(accounts):
