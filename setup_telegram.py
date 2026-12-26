@@ -16,6 +16,6 @@ cmds = [("post", "Studio: choose channel, type, format, style, music"), ("now", 
         ("reeldry", "Test render, nothing saved"), ("approve", "Publish the pending post"), ("discard", "Drop the pending post"),
         ("next", "Reject topic, make another"), ("posted", "Mark a manual-audio reel as posted"), ("status", "Channels, pending, schedule"),
         ("report", "Which posts perform best"), ("health", "Check Instagram tokens"), ("templates", "Preview all post styles"),
-        ("runs", "Last GitHub runs and errors"), ("voicetest", "Hear the maths-video voices"), ("insights", "Collect likes/reach"), ("help", "Show commands")]
+        ("brand", "Set handle, background initials, channel name"), ("guide", "How to use this bot"), ("runs", "Last GitHub runs and errors"), ("voicetest", "Hear the maths-video voices"), ("insights", "Collect likes/reach"), ("help", "Show commands")]
 r = requests.post(f"{base}/setMyCommands", json={"commands": [{"command": c, "description": d} for c, d in cmds]})
 print("setMyCommands:", r.json())

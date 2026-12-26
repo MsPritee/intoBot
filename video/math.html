@@ -10,7 +10,7 @@ body{font-family:"CustomFont","Poppins","Inter","Noto Sans","DejaVu Sans","Liber
 .orb{position:absolute;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,#4f8cff 0,transparent 62%);opacity:.18;animation:drift 9s ease-in-out infinite alternate}
 .o1{right:-380px;top:-300px}.o2{left:-440px;bottom:-200px;animation-delay:-4s}
 @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(-50px,80px) scale(1.12)}}
-.wm{position:absolute;left:50%;top:700px;width:560px;height:560px;margin-left:-280px;border-radius:50%;border:12px solid rgba(255,255,255,.045);display:flex;align-items:center;justify-content:center;font-size:230px;color:rgba(255,255,255,.045)}
+.wm{position:absolute;left:50%;top:700px;width:560px;height:560px;margin-left:-280px;border-radius:50%;border:12px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;font-size:230px;color:rgba(255,255,255,.09)}
 .handle{position:absolute;top:92px;left:70px;font-size:28px;color:rgba(255,255,255,.6);letter-spacing:1px;z-index:6}
 .badge{position:absolute;top:92px;right:70px;font-size:26px;color:rgba(255,255,255,.6);letter-spacing:3px;z-index:6}
 .dots{position:absolute;top:172px;left:0;right:0;display:flex;gap:14px;justify-content:center;z-index:6}
@@ -153,7 +153,7 @@ function captions() {
   }).join("");
 }
 
-const initials = (D.name || "M").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+const initials = D.initials || (D.name || "M").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
 let html = `<div class="grid"></div><div class="orb o1"></div><div class="orb o2"></div><div class="wm">${esc(initials)}</div>
   <div class="handle">${esc(D.handle)}</div><div class="badge">${esc(D.label)}</div>
   <div class="dots">${D.scenes.map(s => `<i style="--t:${f(s.start)}"></i>`).join("")}</div>`;

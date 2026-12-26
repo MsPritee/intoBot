@@ -67,3 +67,8 @@ karaoke word times) -> `vstudio/audio.py` (voice + sfx + music ducked under the 
 - Number pairs already used by a channel are never reused (until all combinations are exhausted).
 - Render time: ~8 frames/s in my test, so a 85 s video at 30 fps is ~5-6 min on a fast PC and roughly 8-14 min on GitHub's runner.
   `video.fps: 24` cuts ~20%. Fonts: add `assets/font-bold.ttf` (e.g. Poppins Bold / Montserrat ExtraBold, both free) for the intended look.
+
+## Branding (v6.1)
+`/brand` in Telegram: the bot asks for the handle, the background initials and the channel name; you reply. Values go to
+`data/brand.json` and override accounts.json. A channel whose handle is still a sample (`@your...handle`) never produces a real post.
+See GUIDE.md for the full usage guide.

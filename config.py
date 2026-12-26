@@ -47,6 +47,34 @@ def ig_base(token):
 def now_utc():
     return datetime.now(timezone.utc)
 
+BRAND_PATH = DATA / "brand.json"
+BRAND_FIELDS = ("handle", "initials", "name")
+
+def brand_overrides():
+    """Handle / watermark initials / channel name that you set from Telegram (/brand). Saved in data/brand.json."""
+    try:
+        return json.loads(BRAND_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+def placeholder_handle(key, handle):
+    """True for the sample handles that ship in accounts.json (@yourmathhandle ...): a video must not be made with those."""
+    h = (handle or "").strip().lower()
+    return not h or h == "@" + key or re.fullmatch(r"@your\w*handle", h) is not None
+
+def clean_brand(field, value):
+    """Validated value for a brand field, or None."""
+    v = " ".join(str(value or "").split())
+    if field == "handle":
+        v = "@" + v.lstrip("@")
+        return v if re.fullmatch(r"@[A-Za-z0-9._]{2,30}", v) else None
+    if field == "initials":
+        v = v.replace(" ", "").upper()
+        return v if re.fullmatch(r"[\w&+π]{1,3}", v) else None
+    if field == "name":
+        return v if 2 <= len(v) <= 30 else None
+    return None
+
 def load_accounts(only_enabled=False):
     """Reads accounts.json and fills in defaults. v4 files (no 'types'/'schedule') keep working."""
     doc = json.loads(ACCOUNTS_PATH.read_text(encoding="utf-8"))
@@ -72,6 +100,10 @@ def load_accounts(only_enabled=False):
         a["types"] = types
         first = next(iter(types))
         a.setdefault("schedule", [{"at": "09:00", "type": first, "format": "image"}])
+        for field, val in brand_overrides().get(key, {}).items():        # your Telegram /brand settings win over accounts.json
+            if field in BRAND_FIELDS and clean_brand(field, val):
+                a[field] = clean_brand(field, val)
+        a.setdefault("initials", "".join(w[0] for w in a["name"].split())[:2].upper() or key[:2].upper())
         a["review"] = a.get("review", a.get("approval", True))
         a["reel_review"] = a.get("reel_review", a.get("reel_approval", a["review"]))
         out[key] = a

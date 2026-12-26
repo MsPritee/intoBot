@@ -7,7 +7,7 @@ on:
       action:
         type: choice
         default: status
-        options: [status, make, dry-run, approve, discard, next, schedule, caption, restyle, music, posted, due, templates, insights, report, health, voicetest]
+        options: [status, make, dry-run, approve, discard, next, schedule, caption, restyle, music, posted, due, templates, insights, report, health, voicetest, brand]
       account:   { type: string, default: auto, description: "channel key, 'all' or 'auto' (the only pending one)" }
       type:      { type: string, default: "", description: "content type key (sql, python, news ...)" }
       format:    { type: string, default: "", description: "image | carousel | reel" }
